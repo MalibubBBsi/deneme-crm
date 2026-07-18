@@ -14,7 +14,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Deneme CRM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com/">
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; viewBox=&#39;0 0 40 40&#39;%3E%3Cdefs%3E%3ClinearGradient id=&#39;g&#39; x1=&#39;0&#39; y1=&#39;0&#39; x2=&#39;40&#39; y2=&#39;40&#39;%3E%3Cstop stop-color=&#39;%23F1641D&#39;/%3E%3Cstop offset=&#39;1&#39; stop-color=&#39;%238C1A1A&#39;/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=&#39;40&#39; height=&#39;40&#39; rx=&#39;10&#39; fill=&#39;url(%23g)&#39;/%3E%3Cpath d=&#39;M11 16l9-5 9 5v9l-9 5-9-5z&#39; fill=&#39;none&#39; stroke=&#39;%23fff&#39; stroke-width=&#39;2.2&#39; stroke-linejoin=&#39;round&#39;/%3E%3Cpath d=&#39;M11 16l9 5 9-5M20 21v9&#39; stroke=&#39;%23fff&#39; stroke-width=&#39;2.2&#39; stroke-linejoin=&#39;round&#39; fill=&#39;none&#39;/%3E%3C/svg%3E">
 <style>
   :root{
@@ -36,26 +37,37 @@
     --input-bg:#FFFFFF;
   }
   html[data-theme="dark"]{
-    --bg:#0F1722;
-    --surface:#141D29;
-    --surface-2:#172230;
-    --ink:#E9EEF4;
-    --ink-soft:#7E8DA1;
-    --orange:#2F6BDB;
-    --orange-dark:#4D8DF0;
-    --orange-tint:rgba(77,141,240,0.16);
-    --red:#F3756B;
-    --red-dark:#F3756B;
-    --red-tint:rgba(243,117,107,0.14);
-    --green:#3DDC97;
-    --green-tint:rgba(61,220,151,0.14);
-    --border:#243140;
-    --border-strong:#2E3C4E;
-    --input-bg:#141D29;
+    --bg:#0D1117;
+    --surface:#161B22;
+    --surface-2:#1C2333;
+    --ink:#E6EDF3;
+    --ink-soft:#8B949E;
+    --orange:#F1641D;
+    --orange-dark:#D4541A;
+    --orange-tint:rgba(241,100,29,0.15);
+    --red:#C0392B;
+    --red-dark:#A93226;
+    --red-tint:rgba(192,57,43,0.15);
+    --green:#2EA043;
+    --green-tint:rgba(46,160,67,0.15);
+    --border:#30363D;
+    --border-strong:#3D444D;
+    --input-bg:#0D1117;
   }
   html[data-theme="dark"] .stat.stat-money{
-    background:linear-gradient(135deg, #2F6BDB 0%, #1E4EA0 100%);
-    border-color:#2F6BDB;
+    background:linear-gradient(135deg, var(--orange) 0%, var(--red) 100%);
+    border-color:transparent;
+  }
+  html[data-theme="dark"] .stamp.bekliyor{
+    color:#D29922; background:rgba(210,153,34,0.15);
+  }
+  html[data-theme="dark"] .card{
+    background:var(--surface);
+    border-color:var(--border);
+  }
+  html[data-theme="dark"] .card:hover{
+    box-shadow:0 4px 20px rgba(0,0,0,0.35);
+    border-color:var(--border-strong);
   }
   html[data-theme="dark"] .product-total-bar{
     background:#0C131C;
@@ -95,7 +107,7 @@
     margin:0;
     background:var(--bg);
     color:var(--ink);
-    font-family:'Manrope',sans-serif;
+    font-family:'Plus Jakarta Sans',sans-serif;
     -webkit-font-smoothing:antialiased;
     transition:background 0.2s ease, color 0.2s ease;
   }
@@ -124,9 +136,9 @@
     align-items:center;
     justify-content:space-between;
     gap:12px;
-    margin-bottom:22px;
+    margin-bottom:24px;
     padding-bottom:18px;
-    border-bottom:3px solid var(--ink);
+    border-bottom:1px solid var(--border);
   }
   .brand{
     display:flex;
@@ -136,22 +148,28 @@
   .logo-mark{
     flex:none;
     border-radius:11px;
-    box-shadow:0 2px 6px rgba(140,26,26,0.25);
+    box-shadow:0 3px 12px rgba(241,100,29,0.30);
   }
   .brand-text{
-    font-family:'Manrope',sans-serif;
+    font-family:'Space Grotesk',sans-serif;
     font-weight:800;
-    font-size:24px;
-    letter-spacing:-0.3px;
+    font-size:22px;
+    letter-spacing:-0.5px;
     line-height:1;
   }
   .brand-text .b1{color:var(--ink);}
-  .brand-text .b2{color:var(--orange);}
+  .brand-text .b2{
+    color:var(--orange);
+    background:linear-gradient(135deg, var(--orange), var(--red));
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
   .subline{
-    font-size:11.5px;
+    font-size:11px;
     color:var(--ink-soft);
-    margin-top:5px;
-    letter-spacing:0.4px;
+    margin-top:4px;
+    letter-spacing:0.3px;
     font-weight:600;
   }
   .today{
@@ -163,42 +181,64 @@
 
   .stats{
     display:grid;
-    grid-template-columns:repeat(4,1fr);
-    gap:10px;
+    grid-template-columns:1.6fr 1fr 1fr 1fr;
+    gap:12px;
     margin-bottom:20px;
   }
   .stat{
     background:var(--surface);
-    border:1px solid var(--border);
-    border-top:3px solid var(--orange);
-    border-radius:10px;
-    padding:14px 10px;
-    text-align:center;
+    border:1.5px solid var(--border);
+    border-radius:12px;
+    padding:20px 18px;
+    text-align:left;
+    transition:box-shadow 0.15s, border-color 0.15s;
+    position:relative;
+    overflow:hidden;
   }
+  .stat::before{
+    content:'';
+    position:absolute;
+    top:0; left:0; right:0;
+    height:3px;
+    background:linear-gradient(90deg, var(--orange), var(--red));
+    border-radius:12px 12px 0 0;
+  }
+  .stat:hover{ box-shadow:0 4px 20px rgba(241,100,29,0.10); border-color:var(--border-strong); }
+  .stat .stat-icon{
+    width:32px; height:32px;
+    background:var(--orange-tint);
+    border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:12px;
+    color:var(--orange-dark);
+  }
+  .stat .stat-icon svg{ width:16px; height:16px; stroke-width:2; }
   .stat .n{
     font-family:'Space Grotesk',sans-serif;
     font-variant-numeric:tabular-nums;
-    font-weight:700;
-    font-size:22px;
-    letter-spacing:-0.5px;
+    font-weight:800;
+    font-size:26px;
+    letter-spacing:-1px;
     line-height:1.1;
     color:var(--ink);
   }
   .stat .l{
-    font-size:10.5px;
+    font-size:10px;
     color:var(--ink-soft);
-    margin-top:5px;
+    margin-top:6px;
     text-transform:uppercase;
-    letter-spacing:0.5px;
+    letter-spacing:0.8px;
     font-weight:700;
   }
   .stat.stat-money{
-    background:linear-gradient(135deg, var(--red) 0%, var(--red-dark) 100%);
-    border-top:3px solid var(--orange);
-    border-color:var(--red-dark);
+    background:linear-gradient(135deg, var(--orange) 0%, var(--red-dark) 100%);
+    border-color:transparent;
+    box-shadow:0 4px 20px rgba(241,100,29,0.25);
   }
-  .stat.stat-money .n{color:#fff;}
-  .stat.stat-money .l{color:rgba(255,255,255,0.8);}
+  .stat.stat-money::before{ display:none; }
+  .stat.stat-money .stat-icon{ background:rgba(255,255,255,0.15); color:#fff; }
+  .stat.stat-money .n{ color:#fff; font-size:32px; letter-spacing:-1.5px; }
+  .stat.stat-money .l{ color:rgba(255,255,255,0.75); font-size:11px; }
 
   .weekly{
     background:var(--surface);
@@ -264,42 +304,56 @@
     gap:10px;
     margin-bottom:14px;
     flex-wrap:wrap;
+    align-items:center;
   }
   .search{
     flex:1;
     min-width:160px;
-    padding:10px 12px;
+    padding:11px 14px;
     border:1.5px solid var(--border-strong);
-    border-radius:7px;
+    border-radius:9px;
     background:var(--surface);
     font-size:16px;
     font-family:inherit;
     color:var(--ink);
+    transition:border-color 0.15s, box-shadow 0.15s;
   }
   .search:focus, select:focus, input:focus, textarea:focus, button:focus-visible{
     outline:2px solid var(--orange);
     outline-offset:1px;
   }
+  .search:focus{
+    border-color:var(--orange);
+    box-shadow:0 0 0 3px var(--orange-tint);
+  }
   .btn{
     border:none;
-    border-radius:7px;
-    padding:10px 16px;
+    border-radius:8px;
+    padding:11px 18px;
     font-weight:700;
     font-size:14px;
     cursor:pointer;
     font-family:inherit;
+    transition:background 0.15s, box-shadow 0.15s;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
   }
   .btn-primary{
-    background:var(--orange);
+    background:linear-gradient(135deg, var(--orange) 0%, var(--orange-dark) 100%);
     color:#fff;
+    box-shadow:0 2px 8px rgba(241,100,29,0.30);
   }
-  .btn-primary:hover{background:var(--orange-dark);}
+  .btn-primary:hover{
+    background:linear-gradient(135deg, var(--orange-dark) 0%, var(--red) 100%);
+    box-shadow:0 4px 14px rgba(241,100,29,0.40);
+  }
   .btn-ghost{
     background:var(--surface);
-    border:1.5px solid var(--orange);
-    color:var(--orange-dark);
+    border:1.5px solid var(--border-strong);
+    color:var(--ink);
   }
-  .btn-ghost:hover{background:var(--orange-tint);}
+  .btn-ghost:hover{background:var(--surface-2); border-color:var(--orange); color:var(--orange-dark);}
 
   .filters{
     display:flex;
@@ -311,26 +365,29 @@
     border:1.5px solid var(--border-strong);
     background:var(--surface);
     border-radius:999px;
-    padding:6px 13px;
+    padding:7px 14px;
     font-size:12.5px;
     cursor:pointer;
     color:var(--ink-soft);
     font-weight:700;
+    transition:all 0.15s;
   }
+  .pill:hover{ border-color:var(--orange); color:var(--orange-dark); background:var(--orange-tint); }
   .pill.active{
     background:var(--orange);
     color:#fff;
     border-color:var(--orange);
+    box-shadow:0 2px 8px rgba(241,100,29,0.25);
   }
   .pill-count{
     display:inline-block;
     margin-left:5px;
     padding:1px 6px;
     border-radius:999px;
-    font-size:10.5px;
+    font-size:10px;
     font-weight:800;
-    background:var(--surface-2);
-    color:var(--ink-soft);
+    background:rgba(0,0,0,0.08);
+    color:inherit;
     font-variant-numeric:tabular-nums;
   }
   .pill.active .pill-count{
@@ -562,88 +619,178 @@
   .list{
     display:flex;
     flex-direction:column;
-    gap:10px;
+    gap:8px;
   }
   .card{
     background:var(--surface);
-    border:1px solid var(--border);
+    border:1.5px solid var(--border);
     border-left:4px solid var(--border-strong);
-    border-radius:9px;
-    padding:14px;
+    border-radius:12px;
+    padding:16px;
+    transition:box-shadow 0.15s, border-color 0.15s;
   }
+  .card:hover{ box-shadow:0 3px 16px rgba(0,0,0,0.07); }
+  .card-selected{ background:var(--orange-tint) !important; border-color:var(--orange) !important; }
+  .card-status-siparis{ border-left-color:var(--orange); }
+  .card-status-teslim{ border-left-color:var(--green); }
+  .card-status-iptal{ border-left-color:var(--red); }
   .card-top{
     display:flex;
     justify-content:space-between;
     align-items:flex-start;
     gap:8px;
-    margin-bottom:8px;
+    margin-bottom:10px;
   }
   .card .who{
     font-weight:800;
-    font-size:15.5px;
+    font-size:15px;
     color:var(--ink);
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-wrap:wrap;
   }
   .card-code{
-    font-size:10.5px;
+    font-size:10px;
     font-weight:700;
-    color:var(--ink-soft);
-    background:var(--surface-2);
+    color:var(--orange-dark);
+    background:var(--orange-tint);
     padding:2px 7px;
     border-radius:5px;
     font-variant-numeric:tabular-nums;
-    vertical-align:middle;
-    margin-left:4px;
+    letter-spacing:0.3px;
   }
   .card .what{
-    font-size:13px;
+    font-size:12.5px;
     color:var(--ink-soft);
-    margin-top:2px;
-  }
-  .stamp{
-    font-size:10.5px;
-    font-weight:800;
-    letter-spacing:0.4px;
-    text-transform:uppercase;
-    padding:5px 10px;
-    border-radius:5px;
-    border:1.5px solid currentColor;
-    white-space:nowrap;
-    display:inline-block;
-  }
-  .stamp.bekliyor{color:var(--ink-soft); background:var(--surface-2); border-color:var(--border-strong);}
-  .stamp.siparis{color:var(--orange-dark); background:var(--orange-tint);}
-  .stamp.teslim{color:var(--green); background:var(--green-tint);}
-  .stamp.iptal{color:var(--red); background:var(--red-tint);}
-
-  .card-meta{
-    display:flex;
-    flex-wrap:wrap;
-    gap:14px;
-    font-size:12px;
-    color:var(--ink-soft);
-    margin:8px 0;
+    margin-top:3px;
     font-weight:500;
   }
-  .card-meta b{color:var(--ink); font-weight:700;}
-  .card-meta .total{color:var(--red); font-weight:800; font-size:13.5px; font-family:'Space Grotesk',sans-serif; font-variant-numeric:tabular-nums;}
+  .stamp{
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+    padding:5px 12px;
+    border-radius:6px;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  .stamp{ font-size:10px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; padding:5px 12px; border-radius:6px; white-space:nowrap; flex-shrink:0; border:none; }
+  .stamp.bekliyor{ color:#92400E; background:#FEF3C7; }
+  .stamp.siparis{ color:#fff; background:var(--orange); box-shadow:0 2px 6px rgba(241,100,29,0.35); }
+  .stamp.teslim{ color:#fff; background:#2EA043; box-shadow:0 2px 6px rgba(46,160,67,0.35); }
+  .stamp.iptal{ color:#fff; background:#CF222E; box-shadow:0 2px 6px rgba(207,34,46,0.30); }
+
+  .card-left{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    flex:1;
+    min-width:0;
+  }
+  .card-left input[type="checkbox"]{
+    margin-top:3px;
+    width:16px;
+    height:16px;
+    cursor:pointer;
+    flex-shrink:0;
+    accent-color:var(--orange);
+  }
+  .card-identity{ min-width:0; }
+  .card .who{
+    font-weight:800;
+    font-size:15px;
+    color:var(--ink);
+    display:flex;
+    align-items:center;
+    gap:7px;
+    flex-wrap:wrap;
+  }
+  .card-sinif{
+    font-size:10px;
+    font-weight:700;
+    color:var(--orange-dark);
+    background:var(--orange-tint);
+    padding:2px 8px;
+    border-radius:5px;
+    letter-spacing:0.2px;
+  }
+  .card-numbers{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin:10px 0;
+    padding:10px 12px;
+    background:var(--surface-2);
+    border-radius:8px;
+    flex-wrap:wrap;
+  }
+  .card-num-item{
+    display:flex;
+    flex-direction:column;
+    gap:1px;
+  }
+  .card-num-label{
+    font-size:9.5px;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    color:var(--ink-soft);
+  }
+  .card-num-val{
+    font-size:13.5px;
+    font-weight:700;
+    color:var(--ink);
+    font-family:'Space Grotesk',sans-serif;
+    font-variant-numeric:tabular-nums;
+  }
+  .card-num-sep{
+    color:var(--border-strong);
+    font-size:16px;
+    font-weight:300;
+    padding:0 2px;
+    align-self:center;
+  }
+  .card-num-total{
+    margin-left:auto;
+    font-size:16px;
+    font-weight:800;
+    color:var(--orange-dark);
+    font-family:'Space Grotesk',sans-serif;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:-0.5px;
+  }
+  .card-note{
+    font-size:12px;
+    color:var(--ink-soft);
+    padding:6px 10px;
+    background:var(--surface-2);
+    border-radius:6px;
+    border-left:3px solid var(--border-strong);
+    margin-bottom:8px;
+  }
+  html[data-theme="dark"] .card-numbers{ background:var(--surface-2); }
+
 
   .card-controls{
     display:flex;
     gap:8px;
     flex-wrap:wrap;
     align-items:center;
-    margin-top:10px;
+    margin-top:12px;
     padding-top:10px;
-    border-top:1px solid var(--border);
+    border-top:1px dashed var(--border);
   }
   .card-controls select{
-    padding:6px 8px;
-    border-radius:6px;
+    padding:6px 10px;
+    border-radius:7px;
     border:1.5px solid var(--border-strong);
     font-size:12.5px;
     font-family:inherit;
     background:var(--input-bg);
     color:var(--ink);
+    font-weight:600;
   }
   @media (max-width:560px){
     .card-controls select{ font-size:16px; padding:8px; }
@@ -651,16 +798,18 @@
 
   .icon-btn{
     background:none;
-    border:none;
+    border:1.5px solid var(--border-strong);
     cursor:pointer;
     color:var(--ink-soft);
-    font-size:13px;
+    font-size:12.5px;
     font-weight:700;
-    padding:6px 8px;
-    border-radius:5px;
+    padding:5px 10px;
+    border-radius:7px;
+    transition:all 0.15s;
   }
-  .icon-btn:hover{background:var(--orange-tint); color:var(--orange-dark);}
-  .icon-btn.del:hover{color:var(--red); background:var(--red-tint);}
+  .icon-btn:hover{background:var(--orange-tint); color:var(--orange-dark); border-color:var(--orange);}
+  .icon-btn.del{ border-color:var(--border-strong); }
+  .icon-btn.del:hover{color:var(--red); background:var(--red-tint); border-color:var(--red);}
 
   .selectall-row{
     padding:8px 4px 12px;
@@ -862,6 +1011,16 @@
   .nav-rail button .nav-icon{
     font-size:18px;
     line-height:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:22px;
+    height:22px;
+  }
+  .nav-rail button .nav-icon svg{
+    width:20px;
+    height:20px;
+    stroke-width:1.75;
   }
   .nav-rail button:hover{
     background:var(--surface-2);
@@ -1067,13 +1226,12 @@
   .login-card{
     background:var(--surface);
     border:1px solid var(--border);
-    border-top:4px solid var(--orange);
-    border-radius:14px;
-    padding:36px 32px;
-    max-width:360px;
+    border-radius:16px;
+    padding:40px 36px;
+    max-width:380px;
     width:100%;
     text-align:center;
-    box-shadow:0 8px 30px rgba(140,26,26,0.08);
+    box-shadow:0 12px 40px rgba(140,26,26,0.10), 0 2px 8px rgba(0,0,0,0.06);
   }
   .login-card form{ text-align:left; }
   .login-error{
@@ -1137,6 +1295,34 @@
     gap:8px;
     flex-wrap:wrap;
     margin-bottom:16px;
+    align-items:center;
+  }
+  .toolsrow .btn-ghost{
+    font-size:13px;
+    padding:9px 14px;
+    border-radius:8px;
+    border:1.5px solid var(--border-strong);
+    color:var(--ink);
+    background:var(--surface);
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  .toolsrow .btn-ghost:hover{
+    border-color:var(--orange);
+    color:var(--orange-dark);
+    background:var(--orange-tint);
+  }
+  .toolsrow .toolsrow-tertiary{
+    color:var(--ink-soft);
+    font-size:12.5px;
+    padding:8px 12px;
+    border-color:var(--border);
+  }
+  .toolsrow .toolsrow-tertiary:hover{
+    border-color:var(--orange);
+    color:var(--orange-dark);
+    background:var(--orange-tint);
   }
 
   /* ---- monthly chart ---- */
@@ -1432,13 +1618,13 @@
 
   <div class="layout">
     <nav class="nav-rail" id="navRail">
-      <button type="button" id="navSiparisler" data-view="siparisler" class="active"><span class="nav-icon">🧾</span>Siparişler</button>
-      <button type="button" id="navKurumlar" data-view="kurum"><span class="nav-icon">🏫</span>Kurumlar</button>
-      <button type="button" id="navCari" data-view="cari"><span class="nav-icon">💰</span>Cari</button>
-      <button type="button" id="navKatalog" data-view="katalog"><span class="nav-icon">📁</span>Katalog</button>
-      <button type="button" id="navAsistan" data-view="asistan"><span class="nav-icon">🤖</span>Asistan</button>
+      <button type="button" id="navSiparisler" data-view="siparisler" class="active"><span class="nav-icon"><i data-lucide="clipboard-list"></i></span>Siparişler</button>
+      <button type="button" id="navKurumlar" data-view="kurum"><span class="nav-icon"><i data-lucide="building-2"></i></span>Kurumlar</button>
+      <button type="button" id="navCari" data-view="cari"><span class="nav-icon"><i data-lucide="wallet"></i></span>Cari</button>
+      <button type="button" id="navKatalog" data-view="katalog"><span class="nav-icon"><i data-lucide="book-open"></i></span>Katalog</button>
+      <button type="button" id="navAsistan" data-view="asistan"><span class="nav-icon"><i data-lucide="bot"></i></span>Asistan</button>
       <div class="nav-rail-sep"></div>
-      <button type="button" id="navAyarlar" data-view="ayarlar"><span class="nav-icon">🔑</span>Ayarlar</button>
+      <button type="button" id="navAyarlar" data-view="ayarlar"><span class="nav-icon"><i data-lucide="settings"></i></span>Ayarlar</button>
       <div class="month-revenue-widget" id="monthlyRevenueWidget">
         <div class="mrw-label">Bu Ay</div>
         <div class="mrw-value" id="mrwValue">0,00 ₺</div>
@@ -1446,10 +1632,10 @@
       </div>
     </nav>
     <div id="app"><div class="stats">
-      <div class="stat"><div class="n">0</div><div class="l">Toplam Sipariş</div></div>
-      <div class="stat"><div class="n">0</div><div class="l">Bekliyor</div></div>
-      <div class="stat"><div class="n">0</div><div class="l">15 Gün İçinde</div></div>
-      <div class="stat stat-money"><div class="n">0,00 ₺</div><div class="l">Ciro</div></div>
+      <div class="stat stat-money"><div class="stat-icon"><i data-lucide="trending-up"></i></div><div class="n">0,00 ₺</div><div class="l">Toplam Ciro</div></div>
+      <div class="stat"><div class="stat-icon"><i data-lucide="clipboard-list"></i></div><div class="n">0</div><div class="l">Toplam Sipariş</div></div>
+      <div class="stat"><div class="stat-icon"><i data-lucide="clock"></i></div><div class="n">0</div><div class="l">Bekliyor</div></div>
+      <div class="stat"><div class="stat-icon"><i data-lucide="calendar-clock"></i></div><div class="n">0</div><div class="l">15 Gün İçinde</div></div>
     </div><div class="toolsrow">
       <button class="btn btn-ghost btn-small" id="toggleDashboardBtn">📊 Analitik Panelini Göster</button>
       <button class="btn btn-ghost btn-small" id="printTodayBtn">🖨️ 15 Günü Yazdır</button>
@@ -2560,19 +2746,35 @@ function render(){
     const ciro = orders.filter(o=>o.durum!=='İptal')
       .reduce((s,o)=>s+calcTotal(o),0);
 
-    // stats
+    // stats — Ciro dominant (1+3 düzeni)
     html += `<div class="stats">
-      <div class="stat"><div class="n">${totalCount}</div><div class="l">Toplam Sipariş</div></div>
-      <div class="stat"><div class="n">${bekleyen}</div><div class="l">Bekliyor</div></div>
-      <div class="stat"><div class="n">${buHafta.length}</div><div class="l">15 Gün İçinde</div></div>
-      <div class="stat stat-money"><div class="n">${fmtTL(ciro)}</div><div class="l">Ciro</div></div>
+      <div class="stat stat-money">
+        <div class="stat-icon"><i data-lucide="trending-up"></i></div>
+        <div class="n">${fmtTL(ciro)}</div>
+        <div class="l">Toplam Ciro</div>
+      </div>
+      <div class="stat">
+        <div class="stat-icon"><i data-lucide="clipboard-list"></i></div>
+        <div class="n">${totalCount}</div>
+        <div class="l">Toplam Sipariş</div>
+      </div>
+      <div class="stat">
+        <div class="stat-icon"><i data-lucide="clock"></i></div>
+        <div class="n">${bekleyen}</div>
+        <div class="l">Bekliyor</div>
+      </div>
+      <div class="stat">
+        <div class="stat-icon"><i data-lucide="calendar-clock"></i></div>
+        <div class="n">${buHafta.length}</div>
+        <div class="l">15 Gün İçinde</div>
+      </div>
     </div>`;
 
     // tools row
     html += `<div class="toolsrow">
-      <button class="btn btn-ghost btn-small" id="toggleDashboardBtn">📊 ${showDashboard ? 'Analitik Panelini Gizle' : 'Analitik Panelini Göster'}</button>
-      <button class="btn btn-ghost btn-small" id="printTodayBtn">🖨️ 15 Günü Yazdır</button>
-      <button class="btn btn-ghost btn-small" id="printWeekBtn">🖨️ Bu Haftayı Yazdır</button>
+      <button class="btn btn-ghost btn-small toolsrow-tertiary" id="toggleDashboardBtn"><i data-lucide="bar-chart-2" style="width:14px;height:14px;"></i> ${showDashboard ? 'Analitik Gizle' : 'Analitik'}</button>
+      <button class="btn btn-ghost btn-small toolsrow-tertiary" id="printTodayBtn"><i data-lucide="printer" style="width:14px;height:14px;"></i> 15 Günü Yazdır</button>
+      <button class="btn btn-ghost btn-small toolsrow-tertiary" id="printWeekBtn"><i data-lucide="printer" style="width:14px;height:14px;"></i> Bu Haftayı Yazdır</button>
     </div>`;
 
     if(showDashboard){
@@ -2731,6 +2933,7 @@ function render(){
   if(activeView==='siparisler' && showDashboard && lastDashData){
     attachDashboardCharts(lastDashData);
   }
+  if(typeof lucide !== 'undefined') lucide.createIcons();
 }
 
 function renderKurumOptions(selectedAd){
@@ -3223,27 +3426,39 @@ function renderOrdersTable(filtered){
 
 function renderCard(o){
   const cls = DURUM_CLASS[o.durum] || 'bekliyor';
-  const subtitle = [o.yayinevi, o.seri, o.sinavSayisi, o.sinavTuru, o.sinif].filter(Boolean).map(escapeHtml).join(' · ');
+  const subtitle = [o.yayinevi, o.seri, o.sinavSayisi, o.sinavTuru].filter(Boolean).map(escapeHtml).join(' · ');
+  const sinif = o.sinif ? `<span class="card-sinif">${escapeHtml(o.sinif)}</span>` : '';
   const checked = selectedIds.has(o.id);
   return `
   <div class="card card-status-${cls} ${checked?'card-selected':''}">
     <div class="card-top">
-      <div style="display:flex; gap:10px; align-items:flex-start;">
-        <input type="checkbox" class="rowCheck" data-id="${o.id}" ${checked?'checked':''} style="margin-top:4px; width:16px; height:16px; cursor:pointer;">
-        <div>
-          <div class="who">${escapeHtml(o.kurum)} <span class="card-code">${orderCode(o)}</span></div>
-          <div class="what">${subtitle}</div>
+      <div class="card-left">
+        <input type="checkbox" class="rowCheck" data-id="${o.id}" ${checked?'checked':''}>
+        <div class="card-identity">
+          <div class="who">${escapeHtml(o.kurum)} ${sinif}</div>
+          <div class="what">${subtitle || '—'} <span class="card-code">${orderCode(o)}</span></div>
         </div>
       </div>
       <span class="stamp ${cls}">${o.durum}</span>
     </div>
-    <div class="card-meta">
-      <span>Uygulama: <b>${fmtDate(o.uygulamaTarihi)}</b></span>
-      <span>Adet: <b>${o.adet||0}</b></span>
-      <span>Birim Fiyat: <b>${fmtTL(o.fiyat)}</b></span>
-      <span class="total">Toplam: ${fmtTL(calcTotal(o))}</span>
+    <div class="card-numbers">
+      <div class="card-num-item">
+        <span class="card-num-label">Tarih</span>
+        <span class="card-num-val">${fmtDate(o.uygulamaTarihi)}</span>
+      </div>
+      <div class="card-num-sep">·</div>
+      <div class="card-num-item">
+        <span class="card-num-label">Adet</span>
+        <span class="card-num-val">${o.adet||0}</span>
+      </div>
+      <div class="card-num-sep">·</div>
+      <div class="card-num-item">
+        <span class="card-num-label">Birim</span>
+        <span class="card-num-val">${fmtTL(o.fiyat)}</span>
+      </div>
+      <div class="card-num-total">${fmtTL(calcTotal(o))}</div>
     </div>
-    ${o.not ? `<div class="what" style="margin-bottom:8px;">📝 ${escapeHtml(o.not)}</div>` : ''}
+    ${o.not ? `<div class="card-note">${escapeHtml(o.not)}</div>` : ''}
     <div class="card-controls">
       <select data-id="${o.id}" data-field="durum" class="statusSelect">
         ${DURUMLAR.map(d=>`<option value="${d}" ${o.durum===d?'selected':''}>${d}</option>`).join('')}
@@ -3254,7 +3469,6 @@ function renderCard(o){
     </div>
   </div>`;
 }
-
 function getIlceForKurum(kurumAd){
   const k = KURUMLAR.find(x=>x.ad === kurumAd);
   return k && k.ilce ? k.ilce : '';
