@@ -2319,6 +2319,39 @@ function loadCatalog(){
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 
+// Excel'den gelen metin tarihlerini (14.07.2026, 13/08/2026, 13-08-2026 gibi
+// gün.ay.yıl sıralı, nokta/eğik çizgi/tire ayraçlı) güvenilir şekilde ISO
+// (yyyy-mm-dd) formatına çevirir. new Date(string) kullanmıyoruz çünkü
+// tarayıcı bunu ay/gün/yıl (Amerikan) sırasıyla yorumlayabiliyor ve
+// "13/08/2026" gibi geçerli bir Türkçe tarihi (13. ay diye bir şey
+// olmadığı için) sessizce geçersiz sayabiliyor.
+function parseTRDateString(str){
+  if(!str) return null;
+  const s = str.toString().trim();
+  const m = s.match(/^(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4})$/);
+  if(!m) return null;
+  const gun = Number(m[1]), ay = Number(m[2]), yil = Number(m[3]);
+  if(ay < 1 || ay > 12 || gun < 1 || gun > 31) return null;
+  return `${yil}-${String(ay).padStart(2,'0')}-${String(gun).padStart(2,'0')}`;
+}
+
+// Excel hücresinden gelen ham tarih değerini (Date nesnesi, seri numara veya
+// metin) yukarıdaki güvenli mantıkla ISO string'e çevirir.
+function parseExcelDateCell(rawTarih){
+  if(rawTarih && typeof rawTarih.getFullYear === 'function'){
+    const y = rawTarih.getFullYear(), m = String(rawTarih.getMonth()+1).padStart(2,'0'), d = String(rawTarih.getDate()).padStart(2,'0');
+    return `${y}-${m}-${d}`;
+  }
+  if(typeof rawTarih === 'number'){
+    const parsed = XLSX.SSF.parse_date_code(rawTarih);
+    return parsed ? `${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}` : '';
+  }
+  if(typeof rawTarih === 'string' && rawTarih.trim()){
+    return parseTRDateString(rawTarih) || '';
+  }
+  return '';
+}
+
 function todayLabel(){
   const d = new Date();
   const opts = { weekday:'long', day:'numeric', month:'long', year:'numeric' };
@@ -3321,6 +3354,25 @@ function downloadBulkTemplate(){
   XLSX.writeFile(wb, 'toplu-siparis-sablonu.xlsx');
 }
 
+function downloadCatalogTemplate(){
+  const header = ['YAYINEVİ','SERİ-ÖZELLİĞİ','SINAV SAYISI','SINAV TÜRÜ','SINIF','UYGULAMA TARİHİ'];
+  const cols = [{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:16}];
+  const wb = XLSX.utils.book_new();
+
+  const sheets = [
+    { ad:'YKS', ornek: ['Hız Ve Renk', '', '0. DENEME', 'Deneme', 'TYT', new Date(2026,6,14)] },
+    { ad:'9-10-11', ornek: ['Bes', '', '1. DENEME', 'HBS', '10', new Date(2026,6,17)] },
+    { ad:'LGS', ornek: ['Vip', '', '1. DENEME', 'Deneme', 'LGS', new Date(2026,7,13)] },
+    { ad:'5-6-7', ornek: ['Paylaşım', 'Konsept - Tadında Kolay', '1. DENEME', 'Deneme', '5-6-7. Sınıf', new Date(2026,7,27)] }
+  ];
+  sheets.forEach(s=>{
+    const ws = XLSX.utils.aoa_to_sheet([header, s.ornek]);
+    ws['!cols'] = cols;
+    XLSX.utils.book_append_sheet(wb, ws, s.ad);
+  });
+  XLSX.writeFile(wb, 'katalog-toplu-yukleme-sablonu.xlsx');
+}
+
 async function uploadBulkExcel(){
   const input = document.getElementById('bulkExcelFileInput');
   const statusEl = document.getElementById('bulkExcelStatus');
@@ -3348,18 +3400,7 @@ async function uploadBulkExcel(){
       const sinavSayisi = (row[3]||'').toString().trim();
       const sinavTuru = (row[4]||'').toString().trim();
       const sinif = (row[5]||'').toString().trim();
-      let uygulamaTarihi = '';
-      const rawTarih = row[6];
-      if(rawTarih && typeof rawTarih.getFullYear === 'function'){
-        const y=rawTarih.getFullYear(), m=String(rawTarih.getMonth()+1).padStart(2,'0'), d=String(rawTarih.getDate()).padStart(2,'0');
-        uygulamaTarihi = `${y}-${m}-${d}`;
-      } else if(typeof rawTarih === 'number'){
-        const parsed = XLSX.SSF.parse_date_code(rawTarih);
-        if(parsed) uygulamaTarihi = `${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`;
-      } else if(typeof rawTarih === 'string' && rawTarih.trim()){
-        const p = new Date(rawTarih);
-        if(!isNaN(p)) uygulamaTarihi = p.toISOString().slice(0,10);
-      }
+      const uygulamaTarihi = parseExcelDateCell(row[6]);
       const adet = (row[7]||'').toString().trim();
       const fiyat = (row[8]||'').toString().trim();
 
@@ -4381,8 +4422,12 @@ function renderCatalogPanel(){
     </div>
     <div class="empty-mini" style="margin-bottom:10px;">
       Dosya, bu Şubat takvimiyle aynı düzende olmalı: her sekme bir kategori (YKS, 9-10-11, LGS, 5-6-7 gibi),
-      sütunlar sırasıyla Yayınevi, Seri, Sınav Sayısı, Sınav Türü, Sınıf, Uygulama Tarihi. Yüklediğinde
+      sütunlar sırasıyla Yayınevi, Seri, Sınav Sayısı, Sınav Türü, Sınıf, Uygulama Tarihi. Yayınevi, Sınav Sayısı,
+      Sınav Türü, Sınıf ve Uygulama Tarihi zorunludur; Seri opsiyoneldir. Yüklediğinde
       <b>mevcut tüm katalog değişir</b> (siparişlerin etkilenmez).
+    </div>
+    <div class="panel-actions" style="margin-bottom:14px;">
+      <button class="btn btn-ghost btn-small" id="downloadCatalogTemplateBtn">📥 Örnek Şablonu İndir</button>
     </div>
     <div class="panel-actions">
       <button class="btn btn-primary" id="uploadCatalogReplaceBtn">Yükle ve Tümünü Değiştir</button>
@@ -4394,32 +4439,44 @@ function renderCatalogPanel(){
 
 function parseCatalogWorkbook(workbook){
   const result = [];
+  const skipped = [];
+  const warnings = [];
   workbook.SheetNames.forEach(sheetName=>{
     const sheet = workbook.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
-    rows.slice(2).forEach(row=>{
+    rows.slice(2).forEach((row, i)=>{
+      const rowNo = i + 3; // başlık + örnek satırından sonraki gerçek Excel satır no
       const yayinevi = (row[0]||'').toString().trim();
-      if(!yayinevi) return;
       const seri = (row[1]||'').toString().trim();
       const sinavSayisi = (row[2]||'').toString().trim();
       const sinavTuru = (row[3]||'').toString().trim();
       const sinif = (row[4]||'').toString().trim();
-      let tarihStr = '';
-      const rawTarih = row[5];
-      if(rawTarih && typeof rawTarih.getFullYear === 'function'){
-        const y = rawTarih.getFullYear(), m = String(rawTarih.getMonth()+1).padStart(2,'0'), d = String(rawTarih.getDate()).padStart(2,'0');
-        tarihStr = `${y}-${m}-${d}`;
-      } else if(typeof rawTarih === 'number'){
-        const parsed = XLSX.SSF.parse_date_code(rawTarih);
-        if(parsed) tarihStr = `${parsed.y}-${String(parsed.m).padStart(2,'0')}-${String(parsed.d).padStart(2,'0')}`;
-      } else if(typeof rawTarih === 'string' && rawTarih.trim()){
-        const parsed = new Date(rawTarih);
-        if(!isNaN(parsed)) tarihStr = parsed.toISOString().slice(0,10);
+      const tarihStr = parseExcelDateCell(row[5]);
+
+      // Boş satırları sessizce atla (hiçbir hücre dolu değilse)
+      if(!yayinevi && !seri && !sinavSayisi && !sinavTuru && !sinif && !row[5]) return;
+
+      const eksikler = [];
+      if(!yayinevi) eksikler.push('Yayınevi');
+      if(!sinavSayisi) eksikler.push('Sınav Sayısı');
+      if(!sinavTuru) eksikler.push('Sınav Türü');
+      if(!sinif) eksikler.push('Sınıf');
+      if(!tarihStr) eksikler.push('Uygulama Tarihi' + (row[5] ? ' (format tanınmadı: "'+row[5]+'")' : ''));
+
+      if(eksikler.length > 0){
+        skipped.push(`${sheetName} sekmesi, satır ${rowNo}: eksik/hatalı alan(lar) — ${eksikler.join(', ')}`);
+        return;
       }
+
+      // Aynı hücrede birden fazla sınav türü birleşik girilmiş olabilir (örn. "TYT-AYT", "TYT/AYT")
+      if(/\b(TYT|AYT|MSÜ|HBS|LGS)\b.*[-\/+].*\b(TYT|AYT|MSÜ|HBS|LGS)\b/i.test(sinif)){
+        warnings.push(`${sheetName} sekmesi, satır ${rowNo}: Sınıf alanı "${sinif}" — birden fazla sınav türü birleşik görünüyor, tek satıra tek sınıf gelmeli (örn. ayrı satırlarda TYT ve AYT).`);
+      }
+
       result.push({ kategori: sheetName, yayinevi, seri, sinavSayisi, sinavTuru, sinif, uygulamaTarihi: tarihStr });
     });
   });
-  return result;
+  return { items: result, skipped, warnings };
 }
 
 async function uploadCatalogFile(mode){
@@ -4438,13 +4495,14 @@ async function uploadCatalogFile(mode){
     const file = input.files[0];
     const data = await file.arrayBuffer();
     const workbook = XLSX.read(data, {type:'array', cellDates:true});
-    const parsed = parseCatalogWorkbook(workbook);
+    const { items: parsed, skipped, warnings } = parseCatalogWorkbook(workbook);
     if(parsed.length === 0){
-      statusEl.textContent = 'Dosyada okunabilir ürün bulunamadı. Format farklı olabilir.';
+      statusEl.innerHTML = 'Dosyada okunabilir/geçerli ürün bulunamadı.' + (skipped.length ? `<br><br><b>Atlanan satırlar:</b><br>${skipped.map(escapeHtml).join('<br>')}` : '');
       return;
     }
 
     let finalCatalog;
+    let ozet;
     if(mode === 'append'){
       const existing = CATALOG.slice();
       const seen = new Set(existing.map(c=>[c.yayinevi,c.seri,c.sinavSayisi,c.sinavTuru,c.sinif,c.uygulamaTarihi].join('|').toLocaleLowerCase('tr')));
@@ -4457,11 +4515,20 @@ async function uploadCatalogFile(mode){
         added++;
       });
       finalCatalog = existing;
-      statusEl.textContent = `${added} yeni ürün eklendi.${dup ? ' '+dup+' ürün zaten kayıtlı olduğu için atlandı.' : ''}`;
+      ozet = `${added} yeni ürün eklendi.${dup ? ' '+dup+' ürün zaten kayıtlı olduğu için atlandı.' : ''}`;
     } else {
       finalCatalog = parsed;
-      statusEl.textContent = `${parsed.length} ürün yüklendi.`;
+      ozet = `${parsed.length} ürün yüklendi.`;
     }
+
+    if(skipped.length){
+      ozet += ` <span style="color:var(--red);">${skipped.length} satır eksik/hatalı alan yüzünden atlandı.</span>`;
+    }
+    if(warnings.length){
+      ozet += ` <span style="color:var(--orange);">${warnings.length} satırda uyarı var, kontrol et.</span>`;
+    }
+    const detay = [...skipped.map(s=>'⛔ '+s), ...warnings.map(w=>'⚠️ '+w)];
+    statusEl.innerHTML = ozet + (detay.length ? `<br><br>${detay.map(escapeHtml).join('<br>')}` : '');
 
     await setDoc(catalogDocRef, { list: finalCatalog, updatedAt: new Date().toISOString() });
     input.value = '';
@@ -4561,6 +4628,8 @@ function attachEvents(){
   if(uploadCatalogReplaceBtn) uploadCatalogReplaceBtn.addEventListener('click', ()=>uploadCatalogFile('replace'));
   const uploadCatalogAppendBtn = document.getElementById('uploadCatalogAppendBtn');
   if(uploadCatalogAppendBtn) uploadCatalogAppendBtn.addEventListener('click', ()=>uploadCatalogFile('append'));
+  const downloadCatalogTemplateBtn = document.getElementById('downloadCatalogTemplateBtn');
+  if(downloadCatalogTemplateBtn) downloadCatalogTemplateBtn.addEventListener('click', downloadCatalogTemplate);
   const addKurumBtn = document.getElementById('addKurumBtn');
   if(addKurumBtn) addKurumBtn.addEventListener('click', ()=>{
     const ad = document.getElementById('kurumAdInput').value;
