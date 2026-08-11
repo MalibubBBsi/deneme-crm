@@ -1622,6 +1622,7 @@
       <button type="button" id="navKurumlar" data-view="kurum"><span class="nav-icon"><i data-lucide="building-2"></i></span>Kurumlar</button>
       <button type="button" id="navCari" data-view="cari"><span class="nav-icon"><i data-lucide="wallet"></i></span>Cari</button>
       <button type="button" id="navKatalog" data-view="katalog"><span class="nav-icon"><i data-lucide="book-open"></i></span>Katalog</button>
+      <button type="button" id="navSatinAlma" data-view="satinalma"><span class="nav-icon"><i data-lucide="truck"></i></span>Satın Alma</button>
       <button type="button" id="navAsistan" data-view="asistan"><span class="nav-icon"><i data-lucide="bot"></i></span>Asistan</button>
       <div class="nav-rail-sep"></div>
       <button type="button" id="navAyarlar" data-view="ayarlar"><span class="nav-icon"><i data-lucide="settings"></i></span>Ayarlar</button>
@@ -1707,6 +1708,7 @@ let ordersCollRef = null;
 let catalogDocRef = null;
 let kurumlarDocRef = null;
 let cariDocRef = null;
+let satinAlmaDocRef = null;
 let appInitialized = false;
 
 async function migrateOldDataIfNeeded(uid){
@@ -1787,6 +1789,7 @@ onAuthStateChanged(auth, async (user)=>{
     catalogDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'catalog');
     kurumlarDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'kurumlar');
     cariDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'cari');
+    satinAlmaDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'satinAlma');
     profileDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'profile');
     irsaliyeMetaDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'irsaliyeMeta');
     if(loginScreen) loginScreen.style.display = 'none';
@@ -1801,6 +1804,7 @@ onAuthStateChanged(auth, async (user)=>{
       loadCari();
       loadProfile();
       loadIrsaliyeMeta();
+      loadSatinAlma();
     }
   } else {
     currentUid = null;
@@ -1881,6 +1885,28 @@ function loadProfile(){
   }, (err)=>{
     console.error('Profil okuma hatası', err);
   });
+}
+
+function fullBackup(){
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    kurumlar: KURUMLAR,
+    orders: orders,
+    cari: CARI_ODEMELER,
+    satinAlma: SATIN_ALMALAR,
+    catalog: CATALOG,
+    firmaBilgi: firmaBilgi
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const tarih = new Date().toISOString().slice(0,10);
+  a.href = url;
+  a.download = `deneme-crm-yedek-${tarih}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 async function saveDisplayName(name){
@@ -2000,6 +2026,227 @@ async function deleteKurum(id){
   if(!confirm('Bu kurumu listeden silmek istediğine emin misin? (Geçmiş siparişler etkilenmez)')) return;
   KURUMLAR = KURUMLAR.filter(k=>k.id!==id);
   await setDoc(kurumlarDocRef, { list: KURUMLAR });
+}
+
+let SATIN_ALMALAR = [];
+let lastAggregates = [];
+let pendingAggKey = null;
+const SATIN_ALMA_DURUMLARI = ['Beklemede','Verildi','Yolda','Teslim Alındı','İptal'];
+
+function loadSatinAlma(){
+  onSnapshot(satinAlmaDocRef, (snap)=>{
+    SATIN_ALMALAR = (snap.exists() && Array.isArray(snap.data().list)) ? snap.data().list : [];
+    if(activeView === 'satinalma') render();
+  }, (err)=>{
+    console.error('Satın alma okuma hatası', err);
+  });
+}
+
+async function addSatinAlma(fields){
+  const yayinevi = (fields.yayinevi||'').trim();
+  if(!yayinevi){ alert('Yayınevi adı gerekli.'); return; }
+  SATIN_ALMALAR.push({
+    id: uid(),
+    yayinevi,
+    urun: (fields.urun||'').trim(),
+    adet: Number(fields.adet)||0,
+    birimFiyat: Number(fields.birimFiyat)||0,
+    siparisTarihi: fields.siparisTarihi || new Date().toISOString().slice(0,10),
+    beklenenTeslimTarihi: fields.beklenenTeslimTarihi || '',
+    durum: fields.durum || 'Beklemede',
+    not: (fields.not||'').trim(),
+    kaynakAggKey: fields.kaynakAggKey || null,
+    createdAt: new Date().toISOString()
+  });
+  SATIN_ALMALAR.sort((a,b)=>(b.siparisTarihi||'').localeCompare(a.siparisTarihi||''));
+  await setDoc(satinAlmaDocRef, { list: SATIN_ALMALAR });
+}
+
+async function updateSatinAlmaDurum(id, durum){
+  const idx = SATIN_ALMALAR.findIndex(x=>x.id===id);
+  if(idx===-1) return;
+  SATIN_ALMALAR[idx].durum = durum;
+  await setDoc(satinAlmaDocRef, { list: SATIN_ALMALAR });
+}
+
+async function deleteSatinAlma(id){
+  if(!confirm('Bu satın alma kaydını silmek istediğine emin misin?')) return;
+  SATIN_ALMALAR = SATIN_ALMALAR.filter(x=>x.id!==id);
+  await setDoc(satinAlmaDocRef, { list: SATIN_ALMALAR });
+}
+
+function computeOrderAggregates(){
+  const groups = {};
+  orders.filter(o=>o.durum!=='İptal').forEach(o=>{
+    const key = [o.yayinevi||'', o.seri||'', o.sinavSayisi||'', o.sinavTuru||'', o.sinif||'', o.uygulamaTarihi||''].join('|');
+    if(!groups[key]){
+      const urunMetni = [o.seri,o.sinavSayisi,o.sinavTuru,o.sinif].filter(Boolean).join(' · ');
+      groups[key] = {
+        key,
+        fallbackKey: (o.yayinevi||'').trim().toLocaleLowerCase('tr')+'|'+urunMetni.trim().toLocaleLowerCase('tr'),
+        yayinevi: o.yayinevi||'—', seri: o.seri||'', sinavSayisi: o.sinavSayisi||'', sinavTuru: o.sinavTuru||'', sinif: o.sinif||'', uygulamaTarihi: o.uygulamaTarihi||'',
+        kurumlar: new Set(), toplamAdet: 0
+      };
+    }
+    groups[key].kurumlar.add(o.kurum);
+    groups[key].toplamAdet += (Number(o.adet)||0);
+  });
+  // her grup için bu ürüne daha önce verilmiş (iptal olmayan) satın alma siparişlerinin toplamını bul.
+  // Önce "→ Satın Alma" butonuyla oluşturulanları kaynakAggKey ile eşleştir;
+  // elle girilmiş (kaynakAggKey'siz) kayıtları da yayınevi+ürün metnine göre (büyük/küçük harf duyarsız) eşleştir.
+  const verilenByAggKey = {};
+  const verilenByFallback = {};
+  SATIN_ALMALAR.filter(x=>x.durum!=='İptal').forEach(x=>{
+    if(x.kaynakAggKey){
+      verilenByAggKey[x.kaynakAggKey] = (verilenByAggKey[x.kaynakAggKey]||0) + (Number(x.adet)||0);
+    } else {
+      const fk = (x.yayinevi||'').trim().toLocaleLowerCase('tr')+'|'+(x.urun||'').trim().toLocaleLowerCase('tr');
+      verilenByFallback[fk] = (verilenByFallback[fk]||0) + (Number(x.adet)||0);
+    }
+  });
+  return Object.values(groups)
+    .map(g=>{
+      const zatenVerilen = (verilenByAggKey[g.key]||0) + (verilenByFallback[g.fallbackKey]||0);
+      const fark = g.toplamAdet - zatenVerilen;
+      return { ...g, kurumSayisi: g.kurumlar.size, zatenVerilen, fark };
+    })
+    .sort((a,b)=>(a.uygulamaTarihi||'9999').localeCompare(b.uygulamaTarihi||'9999'));
+}
+
+function renderSatinAlmaPanel(){
+  const list = [...SATIN_ALMALAR];
+  const aktif = list.filter(x=>x.durum!=='İptal' && x.durum!=='Teslim Alındı');
+  const bekleyenTutar = aktif.reduce((s,x)=>s+(x.adet*x.birimFiyat),0);
+  const aggregates = computeOrderAggregates();
+  lastAggregates = aggregates;
+  return `
+  <div class="stats" style="grid-template-columns:1fr 1fr 1fr;">
+    <div class="stat">
+      <div class="stat-icon"><i data-lucide="truck"></i></div>
+      <div class="n">${aktif.length}</div>
+      <div class="l">Bekleyen Sipariş</div>
+    </div>
+    <div class="stat">
+      <div class="stat-icon"><i data-lucide="package"></i></div>
+      <div class="n">${aktif.reduce((s,x)=>s+(Number(x.adet)||0),0)}</div>
+      <div class="l">Bekleyen Adet</div>
+    </div>
+    <div class="stat stat-money">
+      <div class="stat-icon"><i data-lucide="wallet"></i></div>
+      <div class="n">${fmtTL(bekleyenTutar)}</div>
+      <div class="l">Bekleyen Tutar</div>
+    </div>
+  </div>
+  <div class="panel" style="border-left-color:var(--green);">
+    <h3>📊 Kurum Siparişlerinin Ürün Bazında Toplamı</h3>
+    <div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:12px;">
+      Siparişler sekmesindeki tüm kurum siparişleri, ürün ve uygulama tarihine göre otomatik toplanır. Yayınevine ne kadar sipariş vereceğini buradan görebilir, tek tıkla satın alma kaydına çevirebilirsin.
+    </div>
+    ${aggregates.length === 0 ? '<div class="empty-mini">Henüz sipariş yok.</div>' : `
+    <div class="orders-table-wrap">
+      <table class="orders-table">
+        <thead><tr><th>Ürün</th><th>Sınıf</th><th>Uygulama Tarihi</th><th style="text-align:right;">Kurum</th><th style="text-align:right;">Toplam Sipariş</th><th style="text-align:right;">Zaten Verilen</th><th style="text-align:right;">Fark (Ek Gereken)</th><th></th></tr></thead>
+        <tbody>
+          ${aggregates.map((g,i)=>`
+            <tr>
+              <td class="t-kurum">${[g.yayinevi,g.seri,g.sinavSayisi,g.sinavTuru].filter(Boolean).map(escapeHtml).join(' · ')}</td>
+              <td>${escapeHtml(g.sinif)}</td>
+              <td>${fmtDate(g.uygulamaTarihi)}</td>
+              <td class="t-num">${g.kurumSayisi}</td>
+              <td class="t-num t-total">${g.toplamAdet}</td>
+              <td class="t-num">${g.zatenVerilen}</td>
+              <td class="t-num" style="font-weight:800; color:${g.fark>0 ? 'var(--red)' : 'var(--green)'};">${g.fark>0 ? '+'+g.fark : (g.fark<0 ? g.fark+' (fazla verilmiş)' : '✓ tamam')}</td>
+              <td class="t-actions">${g.fark>0 ? `<button class="icon-btn aggToSaBtn" data-idx="${i}">→ Satın Alma (${g.fark})</button>` : ''}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`}
+  </div>
+  <div class="panel">
+    <h3>🚚 Yeni Satın Alma Siparişi (Yayınevine)</h3>
+    <div class="grid3">
+      <div class="field">
+        <label for="saYayineviInput">Yayınevi *</label>
+        <input id="saYayineviInput" type="text" placeholder="örn. IQ Yayın">
+      </div>
+      <div class="field">
+        <label for="saUrunInput">Ürün / Seri (opsiyonel)</label>
+        <input id="saUrunInput" type="text" placeholder="örn. TYT Deneme 5'li Set">
+      </div>
+      <div class="field">
+        <label for="saDurumSelect">Durum</label>
+        <select id="saDurumSelect">
+          ${SATIN_ALMA_DURUMLARI.map(d=>`<option value="${d}">${d}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="grid3">
+      <div class="field">
+        <label for="saAdetInput">Adet</label>
+        <input id="saAdetInput" type="number" min="0" placeholder="örn. 500">
+      </div>
+      <div class="field">
+        <label for="saBirimFiyatInput">Birim Fiyat (₺)</label>
+        <input id="saBirimFiyatInput" type="number" min="0" step="0.01" placeholder="örn. 25.00">
+      </div>
+      <div class="field">
+        <label for="saSiparisTarihiInput">Sipariş Tarihi</label>
+        <input id="saSiparisTarihiInput" type="date" value="${new Date().toISOString().slice(0,10)}">
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="saBeklenenTarihInput">Beklenen Teslim Tarihi (opsiyonel)</label>
+        <input id="saBeklenenTarihInput" type="date">
+      </div>
+      <div class="field">
+        <label for="saNotInput">Not (opsiyonel)</label>
+        <input id="saNotInput" type="text" placeholder="örn. Kargo ile gelecek">
+      </div>
+    </div>
+    <div class="panel-actions">
+      <button class="btn btn-primary" id="addSatinAlmaBtn">+ Satın Alma Siparişi Ekle</button>
+    </div>
+  </div>
+  ${list.length === 0 ? '<div class="empty-mini">Henüz satın alma kaydı yok.</div>' : `
+  <div class="list">
+    ${list.map(x=>`
+      <div class="card" style="padding:14px 16px;">
+        <div class="card-top">
+          <div>
+            <div class="who">${escapeHtml(x.yayinevi)}</div>
+            <div class="what">${escapeHtml(x.urun||'—')}</div>
+          </div>
+        </div>
+        <div class="card-numbers">
+          <div class="card-num-item">
+            <span class="card-num-label">Sipariş Tarihi</span>
+            <span class="card-num-val">${fmtDate(x.siparisTarihi)}</span>
+          </div>
+          <div class="card-num-sep">·</div>
+          <div class="card-num-item">
+            <span class="card-num-label">Beklenen Teslim</span>
+            <span class="card-num-val">${x.beklenenTeslimTarihi ? fmtDate(x.beklenenTeslimTarihi) : '—'}</span>
+          </div>
+          <div class="card-num-sep">·</div>
+          <div class="card-num-item">
+            <span class="card-num-label">Adet</span>
+            <span class="card-num-val">${x.adet||0}</span>
+          </div>
+          <div class="card-num-total">${fmtTL((x.adet||0)*(x.birimFiyat||0))}</div>
+        </div>
+        ${x.not ? `<div class="card-note">${escapeHtml(x.not)}</div>` : ''}
+        <div class="card-controls">
+          <select data-id="${x.id}" class="statusSelect saStatusSelect">
+            ${SATIN_ALMA_DURUMLARI.map(d=>`<option value="${d}" ${x.durum===d?'selected':''}>${d}</option>`).join('')}
+          </select>
+          <span style="flex:1"></span>
+          <button class="icon-btn del saDelBtn" data-id="${x.id}">Sil</button>
+        </div>
+      </div>
+    `).join('')}
+  </div>`}
+  `;
 }
 let catalogMeta = { source: 'dahili (Şubat 2026)', updatedAt: null, count: CATALOG.length };
 
@@ -2800,6 +3047,8 @@ function render(){
     html = renderCariPanel();
   } else if(activeView === 'katalog'){
     html = renderCatalogPanel();
+  } else if(activeView === 'satinalma'){
+    html = renderSatinAlmaPanel();
   } else if(activeView === 'asistan'){
     html = renderAsistanPanel();
   } else if(activeView === 'ayarlar'){
@@ -3776,6 +4025,15 @@ async function convertToOrder(text){
 
 function renderPasswordPanel(){
   return `
+  <div class="panel" style="border-left-color:var(--red);">
+    <h3>🛡️ Veri Güvenliği / Yedekleme</h3>
+    <div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:12px;">
+      Tüm verilerini (siparişler, kurumlar, cari, satın alma, katalog) tek bir dosyaya indir. Düzenli olarak (örn. haftada bir) yedek almanı öneririz — yanlışlıkla silme durumunda bu dosyadan geri yükleyebilirsin.
+    </div>
+    <div class="panel-actions">
+      <button class="btn btn-primary" id="fullBackupBtn">💾 Tüm Verileri Yedekle (JSON İndir)</button>
+    </div>
+  </div>
   <div class="panel" style="border-left-color:var(--orange);">
     <h3>🏢 Firma Bilgileri (İrsaliye/Fatura Başlığında Kullanılır)</h3>
     <div class="field">
@@ -4277,6 +4535,42 @@ function attachEvents(){
     });
   });
 
+  document.querySelectorAll('.aggToSaBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const g = lastAggregates[Number(b.dataset.idx)];
+      if(!g) return;
+      pendingAggKey = g.key;
+      document.getElementById('saYayineviInput').value = g.yayinevi==='—' ? '' : g.yayinevi;
+      document.getElementById('saUrunInput').value = [g.seri,g.sinavSayisi,g.sinavTuru,g.sinif].filter(Boolean).join(' · ');
+      document.getElementById('saAdetInput').value = g.fark;
+      if(g.uygulamaTarihi) document.getElementById('saBeklenenTarihInput').value = g.uygulamaTarihi;
+      document.getElementById('saYayineviInput').scrollIntoView({behavior:'smooth', block:'center'});
+      document.getElementById('saYayineviInput').focus();
+    });
+  });
+
+  const addSatinAlmaBtn = document.getElementById('addSatinAlmaBtn');
+  if(addSatinAlmaBtn) addSatinAlmaBtn.addEventListener('click', ()=>{
+    addSatinAlma({
+      yayinevi: document.getElementById('saYayineviInput').value,
+      urun: document.getElementById('saUrunInput').value,
+      adet: document.getElementById('saAdetInput').value,
+      birimFiyat: document.getElementById('saBirimFiyatInput').value,
+      siparisTarihi: document.getElementById('saSiparisTarihiInput').value,
+      beklenenTeslimTarihi: document.getElementById('saBeklenenTarihInput').value,
+      durum: document.getElementById('saDurumSelect').value,
+      not: document.getElementById('saNotInput').value,
+      kaynakAggKey: pendingAggKey
+    });
+    pendingAggKey = null;
+  });
+  document.querySelectorAll('.saStatusSelect').forEach(sel=>{
+    sel.addEventListener('change', ()=>updateSatinAlmaDurum(sel.dataset.id, sel.value));
+  });
+  document.querySelectorAll('.saDelBtn').forEach(b=>{
+    b.addEventListener('click', ()=>deleteSatinAlma(b.dataset.id));
+  });
+
   const addCariOdemeBtn = document.getElementById('addCariOdemeBtn');
   if(addCariOdemeBtn) addCariOdemeBtn.addEventListener('click', ()=>{
     const kurum = document.getElementById('cariKurumSelect').value;
@@ -4295,6 +4589,8 @@ function attachEvents(){
   if(saveDisplayNameBtn) saveDisplayNameBtn.addEventListener('click', ()=>{
     saveDisplayName(document.getElementById('displayNameInput').value);
   });
+  const fullBackupBtn = document.getElementById('fullBackupBtn');
+  if(fullBackupBtn) fullBackupBtn.addEventListener('click', fullBackup);
   const saveFirmaBilgiBtn = document.getElementById('saveFirmaBilgiBtn');
   if(saveFirmaBilgiBtn) saveFirmaBilgiBtn.addEventListener('click', ()=>{
     saveFirmaBilgi({
