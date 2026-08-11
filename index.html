@@ -1909,6 +1909,57 @@ function fullBackup(){
   URL.revokeObjectURL(url);
 }
 
+async function restoreFromBackupFile(file){
+  if(!file) return;
+  let data;
+  try{
+    const text = await file.text();
+    data = JSON.parse(text);
+  }catch(e){
+    alert('Dosya okunamadı. Geçerli bir yedek (.json) dosyası seçtiğinden emin ol.');
+    return;
+  }
+  const parcalar = [];
+  if(Array.isArray(data.kurumlar)) parcalar.push(`Kurumlar: ${data.kurumlar.length} kayıt`);
+  if(Array.isArray(data.orders)) parcalar.push(`Siparişler: ${data.orders.length} kayıt`);
+  if(Array.isArray(data.cari)) parcalar.push(`Cari: ${data.cari.length} kayıt`);
+  if(Array.isArray(data.satinAlma)) parcalar.push(`Satın Alma: ${data.satinAlma.length} kayıt`);
+  if(Array.isArray(data.catalog)) parcalar.push(`Katalog: ${data.catalog.length} kayıt`);
+  if(parcalar.length === 0){
+    alert('Bu dosyada tanınan bir veri bulunamadı.');
+    return;
+  }
+  const onay = confirm(
+    `Bu yedek dosyasından şunlar geri yüklenecek:\n\n${parcalar.join('\n')}\n\n` +
+    `DİKKAT: Bu işlem şu anki verilerin ÜZERİNE YAZAR (mevcut kayıtlar silinip yedektekiler konur). ` +
+    `Devam etmeden önce istersen önce şu anki verini de yedekle.\n\nDevam edilsin mi?`
+  );
+  if(!onay) return;
+
+  try{
+    if(Array.isArray(data.kurumlar)){ KURUMLAR = data.kurumlar; await setDoc(kurumlarDocRef, { list: KURUMLAR }); }
+    if(Array.isArray(data.cari)){ CARI_ODEMELER = data.cari; await setDoc(cariDocRef, { list: CARI_ODEMELER }); }
+    if(Array.isArray(data.satinAlma)){ SATIN_ALMALAR = data.satinAlma; await setDoc(satinAlmaDocRef, { list: SATIN_ALMALAR }); }
+    if(Array.isArray(data.catalog)){ CATALOG = data.catalog; await setDoc(catalogDocRef, { list: CATALOG, source: 'yedekten geri yüklendi', updatedAt: new Date().toISOString() }); }
+    if(Array.isArray(data.orders)){
+      const existing = await getDocs(ordersCollRef);
+      const batchDel = writeBatch(db);
+      existing.docs.forEach(d=>batchDel.delete(d.ref));
+      await batchDel.commit();
+      const batchAdd = writeBatch(db);
+      data.orders.forEach(o=>{
+        const { id, ...rest } = o;
+        batchAdd.set(doc(ordersCollRef), rest);
+      });
+      await batchAdd.commit();
+    }
+    alert('Geri yükleme tamamlandı.');
+  }catch(e){
+    console.error('Geri yükleme hatası', e);
+    alert('Geri yükleme sırasında bir hata oluştu: ' + e.message);
+  }
+}
+
 async function saveDisplayName(name){
   name = (name||'').trim();
   try{
@@ -3798,22 +3849,29 @@ function buildPrintHtml(items, label){
   const totalAdet = sorted.reduce((s,o)=>s+(Number(o.adet)||0),0);
   const totalTutar = sorted.reduce((s,o)=>s+calcTotal(o),0);
 
-  const rows = sorted.map(o=>`
+  const rows = sorted.map(o=>{
+    const k = KURUMLAR.find(x=>x.ad===o.kurum) || {};
+    const iletisim = [k.adres, k.telefon || k.yetkiliTel].filter(Boolean).join(' · ');
+    return `
     <tr>
       <td>${escapeHtml(getIlceForKurum(o.kurum)) || '—'}</td>
-      <td>${escapeHtml(o.kurum)}</td>
+      <td>
+        <div style="font-weight:700;">${escapeHtml(o.kurum)}</div>
+        ${iletisim ? `<div style="font-size:11px; font-weight:400; color:#333;">${escapeHtml(iletisim)}</div>` : ''}
+      </td>
       <td>${fmtDate(o.uygulamaTarihi)}</td>
       <td>${[o.yayinevi,o.seri,o.sinavSayisi,o.sinavTuru].filter(Boolean).map(escapeHtml).join(' · ')}</td>
       <td>${escapeHtml(o.sinif)}</td>
       <td>${o.adet||0}</td>
       <td>${fmtTL(calcTotal(o))}</td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 
   return `
     <div class="print-title">Sevkiyat Listesi</div>
     <div class="print-sub">${label} · ${sorted.length} sipariş · İlçeye göre sıralı</div>
     <table class="print-table">
-      <thead><tr><th>İlçe</th><th>Kurum</th><th>Tarih</th><th>Ürün</th><th>Sınıf</th><th>Adet</th><th>Tutar</th></tr></thead>
+      <thead><tr><th>İlçe</th><th>Kurum / Adres / Telefon</th><th>Tarih</th><th>Ürün</th><th>Sınıf</th><th>Adet</th><th>Tutar</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7">Bu listede sipariş yok.</td></tr>'}</tbody>
     </table>
     <div class="print-total">Toplam Adet: ${totalAdet} · Toplam Tutar: ${fmtTL(totalTutar)}</div>
@@ -4032,6 +4090,15 @@ function renderPasswordPanel(){
     </div>
     <div class="panel-actions">
       <button class="btn btn-primary" id="fullBackupBtn">💾 Tüm Verileri Yedekle (JSON İndir)</button>
+    </div>
+    <div style="border-top:1px dashed var(--border); margin-top:16px; padding-top:14px;">
+      <div style="font-size:12.5px; color:var(--ink-soft); margin-bottom:10px;">
+        <b>Yedekten Geri Yükle:</b> Daha önce indirdiğin bir yedek dosyasını seç. <span style="color:var(--red); font-weight:700;">Dikkat: mevcut verilerin üzerine yazar.</span>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="restoreFileInput" type="file" accept=".json">
+      </div>
+      <button class="btn btn-ghost" id="restoreBackupBtn">📤 Seçili Dosyadan Geri Yükle</button>
     </div>
   </div>
   <div class="panel" style="border-left-color:var(--orange);">
@@ -4591,6 +4658,13 @@ function attachEvents(){
   });
   const fullBackupBtn = document.getElementById('fullBackupBtn');
   if(fullBackupBtn) fullBackupBtn.addEventListener('click', fullBackup);
+  const restoreBackupBtn = document.getElementById('restoreBackupBtn');
+  if(restoreBackupBtn) restoreBackupBtn.addEventListener('click', ()=>{
+    const fileInput = document.getElementById('restoreFileInput');
+    const file = fileInput && fileInput.files[0];
+    if(!file){ alert('Önce bir yedek dosyası seç.'); return; }
+    restoreFromBackupFile(file);
+  });
   const saveFirmaBilgiBtn = document.getElementById('saveFirmaBilgiBtn');
   if(saveFirmaBilgiBtn) saveFirmaBilgiBtn.addEventListener('click', ()=>{
     saveFirmaBilgi({
