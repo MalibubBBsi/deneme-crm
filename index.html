@@ -2319,6 +2319,24 @@ function loadCatalog(){
 
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 
+// Kataloğa girilebilecek geçerli Sınıf ve Sınav Türü değerleri.
+// Her satırda TEK bir sınıf olmalı (örn. "5-6-7" gibi birleşik değil,
+// ayrı satırlarda 5.SINIF / 6.SINIF / 7.SINIF).
+const SINIF_LISTESI = [
+  'TYT','AYT','MSÜ','YDT',
+  '2.SINIF','3.SINIF','4.SINIF','5.SINIF','6.SINIF','7.SINIF',
+  'LGS',
+  '9.SINIF','10.SINIF','11.SINIF',
+  'MAARİF İLK BASAMAK','MAARİF İLK VE İKİNCİ BASAMAK'
+];
+const SINAV_TURU_LISTESI = ['HBS','DK','DENEME','TG','İOKBS','BURSLULUK'];
+
+function normalizeTR(s){
+  return (s||'').toString().trim().toLocaleUpperCase('tr').replace(/\s+/g,'');
+}
+const SINIF_LISTESI_NORM = new Set(SINIF_LISTESI.map(normalizeTR));
+const SINAV_TURU_LISTESI_NORM = new Set(SINAV_TURU_LISTESI.map(normalizeTR));
+
 // Excel'den gelen metin tarihlerini (14.07.2026, 13/08/2026, 13-08-2026 gibi
 // gün.ay.yıl sıralı, nokta/eğik çizgi/tire ayraçlı) güvenilir şekilde ISO
 // (yyyy-mm-dd) formatına çevirir. new Date(string) kullanmıyoruz çünkü
@@ -3356,20 +3374,48 @@ function downloadBulkTemplate(){
 
 function downloadCatalogTemplate(){
   const header = ['YAYINEVİ','SERİ-ÖZELLİĞİ','SINAV SAYISI','SINAV TÜRÜ','SINIF','UYGULAMA TARİHİ'];
-  const cols = [{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:16}];
+  const cols = [{wch:18},{wch:22},{wch:14},{wch:12},{wch:14},{wch:16}];
   const wb = XLSX.utils.book_new();
 
+  // Her sekme bir kategori/grup; ama her SATIRDA tek bir Sınıf değeri olmalı
+  // (örn. "5-6-7" yerine ayrı satırlarda 5. SINIF / 6. SINIF / 7. SINIF).
   const sheets = [
-    { ad:'YKS', ornek: ['Hız Ve Renk', '', '0. DENEME', 'Deneme', 'TYT', new Date(2026,6,14)] },
-    { ad:'9-10-11', ornek: ['Bes', '', '1. DENEME', 'HBS', '10', new Date(2026,6,17)] },
-    { ad:'LGS', ornek: ['Vip', '', '1. DENEME', 'Deneme', 'LGS', new Date(2026,7,13)] },
-    { ad:'5-6-7', ornek: ['Paylaşım', 'Konsept - Tadında Kolay', '1. DENEME', 'Deneme', '5-6-7. Sınıf', new Date(2026,7,27)] }
+    { ad:'YKS', satirlar: [
+      ['Hız Ve Renk', '', '0. DENEME', 'DENEME', 'TYT', new Date(2026,6,14)],
+      ['Hız Ve Renk', '', '0. DENEME', 'DENEME', 'AYT', new Date(2026,6,14)]
+    ]},
+    { ad:'9-10-11', satirlar: [
+      ['Bes', '', '1. DENEME', 'HBS', '9. SINIF', new Date(2026,6,17)],
+      ['Bes', '', '1. DENEME', 'HBS', '10. SINIF', new Date(2026,6,17)],
+      ['Bes', '', '1. DENEME', 'HBS', '11. SINIF', new Date(2026,6,17)]
+    ]},
+    { ad:'LGS', satirlar: [
+      ['Vip', '', '1. DENEME', 'DENEME', 'LGS', new Date(2026,7,13)]
+    ]},
+    { ad:'5-6-7', satirlar: [
+      ['Paylaşım', 'Konsept - Tadında Kolay', '1. DENEME', 'DENEME', '5. SINIF', new Date(2026,7,27)],
+      ['Paylaşım', 'Konsept - Tadında Kolay', '1. DENEME', 'DENEME', '6. SINIF', new Date(2026,7,27)],
+      ['Paylaşım', 'Konsept - Tadında Kolay', '1. DENEME', 'DENEME', '7. SINIF', new Date(2026,7,27)]
+    ]},
+    { ad:'2-3-4', satirlar: [
+      ['Ulti', '', '0. DENEME', 'DENEME', '2. SINIF', new Date(2026,7,24)],
+      ['Ulti', '', '0. DENEME', 'DENEME', '3. SINIF', new Date(2026,7,24)],
+      ['Ulti', '', '0. DENEME', 'DENEME', '4. SINIF', new Date(2026,7,24)]
+    ]}
   ];
   sheets.forEach(s=>{
-    const ws = XLSX.utils.aoa_to_sheet([header, s.ornek]);
+    const ws = XLSX.utils.aoa_to_sheet([header, ...s.satirlar]);
     ws['!cols'] = cols;
     XLSX.utils.book_append_sheet(wb, ws, s.ad);
   });
+
+  const refWs = XLSX.utils.aoa_to_sheet([
+    ['GEÇERLİ SINIF DEĞERLERİ (her satırda TEK sınıf)', 'GEÇERLİ SINAV TÜRÜ DEĞERLERİ'],
+    ...Array.from({length: Math.max(SINIF_LISTESI.length, SINAV_TURU_LISTESI.length)}, (_,i)=>[SINIF_LISTESI[i]||'', SINAV_TURU_LISTESI[i]||''])
+  ]);
+  refWs['!cols'] = [{wch:32},{wch:24}];
+  XLSX.utils.book_append_sheet(wb, refWs, 'Referans Listeler');
+
   XLSX.writeFile(wb, 'katalog-toplu-yukleme-sablonu.xlsx');
 }
 
@@ -4442,6 +4488,7 @@ function parseCatalogWorkbook(workbook){
   const skipped = [];
   const warnings = [];
   workbook.SheetNames.forEach(sheetName=>{
+    if(sheetName.trim().toLocaleLowerCase('tr') === 'referans listeler') return;
     const sheet = workbook.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
     rows.slice(2).forEach((row, i)=>{
@@ -4468,9 +4515,12 @@ function parseCatalogWorkbook(workbook){
         return;
       }
 
-      // Aynı hücrede birden fazla sınav türü birleşik girilmiş olabilir (örn. "TYT-AYT", "TYT/AYT")
-      if(/\b(TYT|AYT|MSÜ|HBS|LGS)\b.*[-\/+].*\b(TYT|AYT|MSÜ|HBS|LGS)\b/i.test(sinif)){
-        warnings.push(`${sheetName} sekmesi, satır ${rowNo}: Sınıf alanı "${sinif}" — birden fazla sınav türü birleşik görünüyor, tek satıra tek sınıf gelmeli (örn. ayrı satırlarda TYT ve AYT).`);
+      // Sınıf, tanımlı listedeki tek bir değer olmalı (birleşik "TYT-AYT" gibi değil)
+      if(!SINIF_LISTESI_NORM.has(normalizeTR(sinif))){
+        warnings.push(`${sheetName} sekmesi, satır ${rowNo}: Sınıf değeri "${sinif}" tanınan listede yok (${SINIF_LISTESI.join(', ')}) — yazım hatası ya da birleşik değer (örn. "5-6-7") olabilir, kontrol et.`);
+      }
+      if(!SINAV_TURU_LISTESI_NORM.has(normalizeTR(sinavTuru))){
+        warnings.push(`${sheetName} sekmesi, satır ${rowNo}: Sınav Türü değeri "${sinavTuru}" tanınan listede yok (${SINAV_TURU_LISTESI.join(', ')}) — kontrol et.`);
       }
 
       result.push({ kategori: sheetName, yayinevi, seri, sinavSayisi, sinavTuru, sinif, uygulamaTarihi: tarihStr });
