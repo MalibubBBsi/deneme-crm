@@ -1568,6 +1568,31 @@
       font-size:15px;
       color:#000;
     }
+    /* --- İrsaliye --- */
+    .irs-page{ padding:16px 24px; font-family:'Manrope',sans-serif; color:#000; }
+    .irs-page-break{ page-break-before:always; padding-top:16px; }
+    .irs-topbar{ display:flex; justify-content:space-between; font-size:10px; color:#555; border-bottom:1px solid #ccc; padding-bottom:4px; margin-bottom:14px; }
+    .irs-header{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; }
+    .irs-firma-ad{ font-size:18px; font-weight:800; letter-spacing:-0.3px; }
+    .irs-firma-detay{ font-size:11px; color:#444; margin-top:3px; }
+    .irs-baslik-blok{ text-align:right; }
+    .irs-baslik{ font-size:22px; font-weight:900; letter-spacing:0.5px; text-transform:uppercase; }
+    .irs-no{ font-size:12px; margin-top:3px; }
+    .irs-alici-box{ border:2px solid #000; border-radius:6px; padding:10px 16px; margin-bottom:16px; min-height:44px; }
+    .irs-alici-ad{ font-size:15px; font-weight:800; }
+    .irs-alici-detay{ font-size:11px; color:#444; margin-top:2px; }
+    .irs-table{ width:100%; border-collapse:collapse; font-size:13px; margin-bottom:14px; }
+    .irs-table th{ background:#000; color:#fff; font-weight:800; font-size:12px; letter-spacing:0.3px; padding:8px 10px; text-align:left; }
+    .irs-table td{ border:1px solid #bbb; padding:8px 10px; font-weight:600; }
+    .irs-table tr:nth-child(even) td{ background:#f5f5f5; }
+    .irs-td-urun{ width:55%; }
+    .irs-td-center{ text-align:center; }
+    .irs-td-right{ text-align:right; }
+    .irs-toplam{ font-size:15px; font-weight:800; margin-bottom:40px; }
+    .irs-imza-row{ display:flex; justify-content:space-between; gap:40px; margin-top:30px; }
+    .irs-imza-box{ flex:1; text-align:center; }
+    .irs-imza-cizgi{ border-top:1.5px solid #000; margin-bottom:8px; }
+    .irs-imza-label{ font-size:12px; color:#444; }
   }
 </style>
 </head>
@@ -2923,7 +2948,8 @@ function render(){
         <span class="bulk-label">Durumu değiştir:</span>
         ${DURUMLAR.map(d=>`<button class="pill bulk-pill" data-bulk="${d}">${d}</button>`).join('')}
         <button class="btn btn-ghost btn-small" id="exportExcelBtn">📥 Excel'e Aktar</button>
-        <button class="btn btn-ghost btn-small" id="printSelectedBtn">🖨️ Seçilenleri Yazdır</button>
+        <button class="btn btn-ghost btn-small" id="printSelectedBtn">🖨️ Yazdır</button>
+        <button class="btn btn-primary btn-small" id="irsaliyeBtn">📄 İrsaliye Oluştur</button>
         <button class="btn btn-ghost btn-small" id="bulkDeleteBtn">🗑️ Seçilenleri Sil</button>
         <span style="flex:1"></span>
         <button class="btn btn-ghost btn-small" id="clearSelectionBtn">Seçimi Kaldır</button>
@@ -3557,6 +3583,98 @@ function renderCard(o){
 function getIlceForKurum(kurumAd){
   const k = KURUMLAR.find(x=>x.ad === kurumAd);
   return k && k.ilce ? k.ilce : '';
+}
+
+function getTelForKurum(kurumAd){
+  const k = KURUMLAR.find(x=>x.ad === kurumAd);
+  return k && k.telefon ? k.telefon : '';
+}
+
+function genIrsaliyeNo(){
+  const year = new Date().getFullYear();
+  const seq = String(Math.floor(Math.random()*9000)+1000);
+  return `İY-${year}-${seq}`;
+}
+
+function buildIrsaliyeHtml(items){
+  const kurumMap = new Map();
+  items.forEach(o=>{
+    if(!kurumMap.has(o.kurum)) kurumMap.set(o.kurum, []);
+    kurumMap.get(o.kurum).push(o);
+  });
+
+  const today = new Date().toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const now = new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+
+  return [...kurumMap.entries()].map(([kurum, siparisler], idx)=>{
+    const totalAdet = siparisler.reduce((s,o)=>s+(Number(o.adet)||0),0);
+    const totalTutar = siparisler.reduce((s,o)=>s+calcTotal(o),0);
+    const irsNo = genIrsaliyeNo();
+    const ilce = getIlceForKurum(kurum);
+    const tel = getTelForKurum(kurum);
+
+    const rows = siparisler.map(o=>{
+      const urun = [o.yayinevi,o.seri,o.sinavSayisi,o.sinavTuru].filter(Boolean).join(' · ');
+      return `<tr>
+        <td class="irs-td-urun">${escapeHtml(urun||'—')}</td>
+        <td class="irs-td-center">${escapeHtml(o.sinif||'—')}</td>
+        <td class="irs-td-center">${Number(o.adet)||0}</td>
+        <td class="irs-td-right">${fmtTL(Number(o.fiyat)||0)}</td>
+        <td class="irs-td-right">${fmtTL(calcTotal(o))}</td>
+      </tr>`;
+    }).join('');
+
+    return `
+    <div class="irs-page${idx > 0 ? ' irs-page-break' : ''}">
+      <div class="irs-topbar">${today} ${now}<span>Deneme CRM</span></div>
+      <div class="irs-header">
+        <div class="irs-firma">
+          <div class="irs-firma-ad">RAMAZAN KAYA</div>
+          <div class="irs-firma-detay">Deneme Sınavı Tedarik &amp; Dağıtım</div>
+        </div>
+        <div class="irs-baslik-blok">
+          <div class="irs-baslik">SEVK İRSALİYESİ</div>
+          <div class="irs-no">İrsaliye No: <b>${irsNo}</b></div>
+          <div class="irs-no">Tarih: <b>${today}</b></div>
+        </div>
+      </div>
+      <div class="irs-alici-box">
+        <div class="irs-alici-ad">${escapeHtml(kurum)}</div>
+        ${ilce ? `<div class="irs-alici-detay">${escapeHtml(ilce)}</div>` : ''}
+        ${tel ? `<div class="irs-alici-detay">${escapeHtml(tel)}</div>` : ''}
+      </div>
+      <table class="irs-table">
+        <thead>
+          <tr>
+            <th class="irs-td-urun">ÜRÜN</th>
+            <th class="irs-td-center">SINIF</th>
+            <th class="irs-td-center">ADET</th>
+            <th class="irs-td-right">BİRİM FİYAT</th>
+            <th class="irs-td-right">TUTAR</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="irs-toplam">Toplam Adet: <b>${totalAdet}</b> · Toplam Tutar: <b>${fmtTL(totalTutar)}</b></div>
+      <div class="irs-imza-row">
+        <div class="irs-imza-box">
+          <div class="irs-imza-cizgi"></div>
+          <div class="irs-imza-label">Teslim Eden</div>
+        </div>
+        <div class="irs-imza-box">
+          <div class="irs-imza-cizgi"></div>
+          <div class="irs-imza-label">Teslim Alan (Kaşe / İmza)</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function printIrsaliye(){
+  const items = orders.filter(o=>selectedIds.has(o.id));
+  if(items.length === 0){ alert('İrsaliye için en az bir sipariş seç.'); return; }
+  document.getElementById('printArea').innerHTML = buildIrsaliyeHtml(items);
+  setTimeout(()=>window.print(), 50);
 }
 
 function buildPrintHtml(items, label){
@@ -4253,6 +4371,8 @@ function attachEvents(){
   if(exportExcelBtn) exportExcelBtn.addEventListener('click', exportSelectedToExcel);
   const printSelectedBtn = document.getElementById('printSelectedBtn');
   if(printSelectedBtn) printSelectedBtn.addEventListener('click', printSelectedOrders);
+  const irsaliyeBtn = document.getElementById('irsaliyeBtn');
+  if(irsaliyeBtn) irsaliyeBtn.addEventListener('click', printIrsaliye);
   const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   if(bulkDeleteBtn) bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
   document.querySelectorAll('.bulk-pill').forEach(p=>{
