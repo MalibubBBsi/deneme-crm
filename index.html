@@ -1524,53 +1524,26 @@
   /* ---- print ---- */
   #printArea{ display:none; }
   @media print{
-    body{ background:#fff; color:#000; }
-    header.top, .stats, .weekly, .toolsrow, .toolbar, .filters, .bulkbar, .panel, .list, .dashboard-grid, .charts-grid, .sidebar, .nav-rail, .nav-rail-sep, .selectall-row, .product-total-bar{
-      display:none !important;
-    }
+    #authLoadingScreen,
+    #loginScreen,
+    #productPickerOverlay,
+    .wrap{ display:none !important; }
     #printArea{
       display:block !important;
-    }
-    .print-title{
-      font-size:22px;
-      font-weight:800;
-      margin-bottom:3px;
-      color:#000;
-    }
-    .print-sub{
-      font-size:13px;
-      font-weight:700;
-      color:#000;
-      margin-bottom:16px;
-    }
-    table.print-table{
       width:100%;
-      border-collapse:collapse;
-      font-size:14px;
-      font-weight:600;
+      background:#fff;
       color:#000;
+      font-family:'Manrope',sans-serif;
     }
-    table.print-table th, table.print-table td{
-      border:1.5px solid #000;
-      padding:8px 9px;
-      text-align:left;
-    }
-    table.print-table th{
-      background:#E5E5E5;
-      font-weight:800;
-      font-size:13px;
-      text-transform:uppercase;
-      letter-spacing:0.3px;
-    }
-    .print-total{
-      margin-top:16px;
-      font-weight:800;
-      font-size:15px;
-      color:#000;
-    }
+    .print-title{ font-size:22px; font-weight:800; margin-bottom:3px; color:#000; }
+    .print-sub{ font-size:13px; font-weight:700; color:#000; margin-bottom:16px; }
+    table.print-table{ width:100%; border-collapse:collapse; font-size:14px; font-weight:600; color:#000; }
+    table.print-table th, table.print-table td{ border:1.5px solid #000; padding:8px 9px; text-align:left; }
+    table.print-table th{ background:#E5E5E5; font-weight:800; font-size:13px; text-transform:uppercase; letter-spacing:0.3px; }
+    .print-total{ margin-top:16px; font-weight:800; font-size:15px; color:#000; }
     /* --- İrsaliye --- */
-    .irs-page{ padding:16px 24px; font-family:'Manrope',sans-serif; color:#000; }
-    .irs-page-break{ page-break-before:always; padding-top:16px; }
+    .irs-page{ padding:20px 28px; color:#000; }
+    .irs-page-break{ page-break-before:always; padding-top:20px; }
     .irs-topbar{ display:flex; justify-content:space-between; font-size:10px; color:#555; border-bottom:1px solid #ccc; padding-bottom:4px; margin-bottom:14px; }
     .irs-header{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; }
     .irs-firma-ad{ font-size:18px; font-weight:800; letter-spacing:-0.3px; }
@@ -1742,9 +1715,9 @@
   </aside>
   </div>
 
-  <div id="printArea"></div>
-
 </div>
+
+<div id="printArea"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -1771,6 +1744,9 @@ const parseOrderFn = httpsCallable(fns, 'parseOrder');
 
 let currentUid = null;
 let profileDocRef = null;
+let irsaliyeMetaDocRef = null;
+let firmaBilgi = { ad:'', adres:'', vergiDaire:'', vergiNo:'', telefon:'' };
+let irsaliyeMeta = { lastNo: 0 };
 let displayName = '';
 let orderDocRef = null;
 let ordersCollRef = null;
@@ -1858,6 +1834,7 @@ onAuthStateChanged(auth, async (user)=>{
     kurumlarDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'kurumlar');
     cariDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'cari');
     profileDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'profile');
+    irsaliyeMetaDocRef = doc(db, 'users', currentUid, 'sevkiyatDefteri', 'irsaliyeMeta');
     if(loginScreen) loginScreen.style.display = 'none';
     if(wrap) wrap.style.display = '';
     if(!appInitialized){
@@ -1869,6 +1846,7 @@ onAuthStateChanged(auth, async (user)=>{
       loadKurumlar();
       loadCari();
       loadProfile();
+      loadIrsaliyeMeta();
     }
   } else {
     currentUid = null;
@@ -1884,6 +1862,7 @@ let searchText = '';
 let dateFrom = '';
 let dateTo = '';
 let activeView = 'siparisler';
+let editingKurumId = null;
 let asistanQuestion = '';
 let asistanHistory = [];
 let asistanLoading = false;
@@ -1936,11 +1915,51 @@ function loadCari(){
 
 function loadProfile(){
   onSnapshot(profileDocRef, (snap)=>{
-    displayName = (snap.exists() && snap.data().displayName) ? snap.data().displayName : '';
+    const data = snap.exists() ? snap.data() : {};
+    displayName = data.displayName || '';
+    firmaBilgi = {
+      ad: data.firmaAd || '',
+      adres: data.firmaAdres || '',
+      vergiDaire: data.firmaVergiDaire || '',
+      vergiNo: data.firmaVergiNo || '',
+      telefon: data.firmaTelefon || ''
+    };
     render();
   }, (err)=>{
     console.error('Profil okuma hatası', err);
   });
+}
+
+function loadIrsaliyeMeta(){
+  onSnapshot(irsaliyeMetaDocRef, (snap)=>{
+    irsaliyeMeta = (snap.exists() && typeof snap.data().lastNo === 'number') ? { lastNo: snap.data().lastNo } : { lastNo: 0 };
+  }, (err)=>{
+    console.error('İrsaliye no okuma hatası', err);
+  });
+}
+
+async function nextIrsaliyeNo(){
+  const yil = new Date().getFullYear();
+  const n = (irsaliyeMeta.lastNo || 0) + 1;
+  irsaliyeMeta = { lastNo: n };
+  await setDoc(irsaliyeMetaDocRef, { lastNo: n }, { merge: true });
+  return `İY-${yil}-${String(n).padStart(4,'0')}`;
+}
+
+async function saveFirmaBilgi(fields){
+  try{
+    await setDoc(profileDocRef, {
+      firmaAd: (fields.ad||'').trim(),
+      firmaAdres: (fields.adres||'').trim(),
+      firmaVergiDaire: (fields.vergiDaire||'').trim(),
+      firmaVergiNo: (fields.vergiNo||'').trim(),
+      firmaTelefon: (fields.telefon||'').trim()
+    }, { merge: true });
+    alert('Firma bilgileri kaydedildi.');
+  }catch(e){
+    console.error('Firma bilgileri kaydedilemedi', e);
+    alert('Firma bilgileri kaydedilemedi. İnternet bağlantını kontrol et ve tekrar dene.');
+  }
 }
 
 async function saveDisplayName(name){
@@ -1992,16 +2011,29 @@ function loadKurumlar(){
   });
 }
 
-async function addKurum(ad, telefon, ilce){
-  ad = ad.trim();
-  if(!ad) return;
-  if(KURUMLAR.some(k=>k.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))){
-    alert('Bu kurum zaten kayıtlı.');
-    return;
+async function addKurum(ad, telefon, ilce, yetkili, adres){
+  ad = (ad||'').trim();
+  if(!ad){ alert('Kurum adı gerekli.'); return; }
+
+  if(editingKurumId){
+    // Düzenleme modu
+    const idx = KURUMLAR.findIndex(k=>k.id===editingKurumId);
+    if(idx > -1){
+      KURUMLAR[idx] = { ...KURUMLAR[idx], ad, telefon:(telefon||'').trim(), ilce:(ilce||'').trim(), yetkili:(yetkili||'').trim(), adres:(adres||'').trim() };
+    }
+    editingKurumId = null;
+  } else {
+    // Yeni ekleme modu
+    if(KURUMLAR.some(k=>k.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'))){
+      alert('Bu kurum zaten kayıtlı.');
+      return;
+    }
+    KURUMLAR.push({ id: uid(), ad, telefon: (telefon||'').trim(), ilce: (ilce||'').trim(), yetkili: (yetkili||'').trim(), adres: (adres||'').trim() });
   }
-  KURUMLAR.push({ id: uid(), ad, telefon: (telefon||'').trim(), ilce: (ilce||'').trim() });
+
   KURUMLAR.sort((a,b)=>a.ad.localeCompare(b.ad,'tr'));
   await setDoc(kurumlarDocRef, { list: KURUMLAR });
+  render();
 }
 
 async function deleteKurum(id){
@@ -3590,91 +3622,165 @@ function getTelForKurum(kurumAd){
   return k && k.telefon ? k.telefon : '';
 }
 
-function genIrsaliyeNo(){
-  const year = new Date().getFullYear();
-  const seq = String(Math.floor(Math.random()*9000)+1000);
-  return `İY-${year}-${seq}`;
+function getYetkiliForKurum(kurumAd){
+  const k = KURUMLAR.find(x=>x.ad === kurumAd);
+  return k && k.yetkili ? k.yetkili : '';
 }
 
-function buildIrsaliyeHtml(items){
-  const kurumMap = new Map();
-  items.forEach(o=>{
-    if(!kurumMap.has(o.kurum)) kurumMap.set(o.kurum, []);
-    kurumMap.get(o.kurum).push(o);
-  });
+function getAdresForKurum(kurumAd){
+  const k = KURUMLAR.find(x=>x.ad === kurumAd);
+  return k && k.adres ? k.adres : '';
+}
 
+function buildIrsaliyeHtml(kurumAd, items, irsaliyeNo){
+  const k = KURUMLAR.find(x=>x.ad===kurumAd) || {};
+  const totalAdet = items.reduce((s,o)=>s+(Number(o.adet)||0),0);
+  const totalTutar = items.reduce((s,o)=>s+calcTotal(o),0);
   const today = new Date().toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});
   const now = new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
 
-  return [...kurumMap.entries()].map(([kurum, siparisler], idx)=>{
-    const totalAdet = siparisler.reduce((s,o)=>s+(Number(o.adet)||0),0);
-    const totalTutar = siparisler.reduce((s,o)=>s+calcTotal(o),0);
-    const irsNo = genIrsaliyeNo();
-    const ilce = getIlceForKurum(kurum);
-    const tel = getTelForKurum(kurum);
-
-    const rows = siparisler.map(o=>{
-      const urun = [o.yayinevi,o.seri,o.sinavSayisi,o.sinavTuru].filter(Boolean).join(' · ');
-      return `<tr>
-        <td class="irs-td-urun">${escapeHtml(urun||'—')}</td>
-        <td class="irs-td-center">${escapeHtml(o.sinif||'—')}</td>
-        <td class="irs-td-center">${Number(o.adet)||0}</td>
-        <td class="irs-td-right">${fmtTL(Number(o.fiyat)||0)}</td>
-        <td class="irs-td-right">${fmtTL(calcTotal(o))}</td>
-      </tr>`;
-    }).join('');
-
-    return `
-    <div class="irs-page${idx > 0 ? ' irs-page-break' : ''}">
-      <div class="irs-topbar">${today} ${now}<span>Deneme CRM</span></div>
-      <div class="irs-header">
-        <div class="irs-firma">
-          <div class="irs-firma-ad">RAMAZAN KAYA</div>
-          <div class="irs-firma-detay">Deneme Sınavı Tedarik &amp; Dağıtım</div>
-        </div>
-        <div class="irs-baslik-blok">
-          <div class="irs-baslik">SEVK İRSALİYESİ</div>
-          <div class="irs-no">İrsaliye No: <b>${irsNo}</b></div>
-          <div class="irs-no">Tarih: <b>${today}</b></div>
-        </div>
-      </div>
-      <div class="irs-alici-box">
-        <div class="irs-alici-ad">${escapeHtml(kurum)}</div>
-        ${ilce ? `<div class="irs-alici-detay">${escapeHtml(ilce)}</div>` : ''}
-        ${tel ? `<div class="irs-alici-detay">${escapeHtml(tel)}</div>` : ''}
-      </div>
-      <table class="irs-table">
-        <thead>
-          <tr>
-            <th class="irs-td-urun">ÜRÜN</th>
-            <th class="irs-td-center">SINIF</th>
-            <th class="irs-td-center">ADET</th>
-            <th class="irs-td-right">BİRİM FİYAT</th>
-            <th class="irs-td-right">TUTAR</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="irs-toplam">Toplam Adet: <b>${totalAdet}</b> · Toplam Tutar: <b>${fmtTL(totalTutar)}</b></div>
-      <div class="irs-imza-row">
-        <div class="irs-imza-box">
-          <div class="irs-imza-cizgi"></div>
-          <div class="irs-imza-label">Teslim Eden</div>
-        </div>
-        <div class="irs-imza-box">
-          <div class="irs-imza-cizgi"></div>
-          <div class="irs-imza-label">Teslim Alan (Kaşe / İmza)</div>
-        </div>
-      </div>
-    </div>`;
+  const rows = items.map(o=>{
+    const urun = [o.yayinevi,o.seri,o.sinavSayisi,o.sinavTuru].filter(Boolean).join(' · ');
+    return `<tr>
+      <td class="irs-td-urun">${escapeHtml(urun||'—')}</td>
+      <td class="irs-td-center">${escapeHtml(o.sinif||'—')}</td>
+      <td class="irs-td-center">${Number(o.adet)||0}</td>
+      <td class="irs-td-right">${fmtTL(Number(o.fiyat)||0)}</td>
+      <td class="irs-td-right">${fmtTL(calcTotal(o))}</td>
+    </tr>`;
   }).join('');
+
+  const firmaBaslik = firmaBilgi.ad || 'Firma adı Ayarlar\'dan girilmedi';
+  const firmaSatir2 = [firmaBilgi.vergiDaire, firmaBilgi.vergiNo].filter(Boolean).join(' - ');
+
+  return `
+  <div class="irs-page">
+    <div class="irs-topbar">${today} ${now}<span>Deneme CRM</span></div>
+    <div class="irs-header">
+      <div class="irs-firma">
+        <div class="irs-firma-ad">${escapeHtml(firmaBaslik)}</div>
+        ${firmaBilgi.adres ? `<div class="irs-firma-detay" style="white-space:pre-line;">${escapeHtml(firmaBilgi.adres)}</div>` : ''}
+        ${firmaSatir2 ? `<div class="irs-firma-detay">${escapeHtml(firmaSatir2)}</div>` : ''}
+        ${firmaBilgi.telefon ? `<div class="irs-firma-detay">${escapeHtml(firmaBilgi.telefon)}</div>` : ''}
+      </div>
+      <div class="irs-baslik-blok">
+        <div class="irs-baslik">SEVK İRSALİYESİ</div>
+        <div class="irs-no">İrsaliye No: <b>${escapeHtml(irsaliyeNo)}</b></div>
+        <div class="irs-no">Tarih: <b>${today}</b></div>
+      </div>
+    </div>
+    <div class="irs-alici-box">
+      <div class="irs-alici-ad">${escapeHtml(kurumAd)}</div>
+      ${k.yetkili ? `<div class="irs-alici-detay">Yetkili: <b>${escapeHtml(k.yetkili)}</b></div>` : ''}
+      ${k.ilce ? `<div class="irs-alici-detay">İlçe: ${escapeHtml(k.ilce)}</div>` : ''}
+      ${k.adres ? `<div class="irs-alici-detay">${escapeHtml(k.adres)}</div>` : ''}
+      ${k.telefon ? `<div class="irs-alici-detay">Tel: ${escapeHtml(k.telefon)}</div>` : ''}
+    </div>
+    <table class="irs-table">
+      <thead>
+        <tr>
+          <th class="irs-td-urun">ÜRÜN</th>
+          <th class="irs-td-center">SINIF</th>
+          <th class="irs-td-center">ADET</th>
+          <th class="irs-td-right">BİRİM FİYAT</th>
+          <th class="irs-td-right">TUTAR</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="irs-toplam">Toplam Adet: <b>${totalAdet}</b> · Toplam Tutar: <b>${fmtTL(totalTutar)}</b></div>
+    <div class="irs-imza-row">
+      <div class="irs-imza-box">
+        <div class="irs-imza-cizgi"></div>
+        <div class="irs-imza-label">Teslim Eden</div>
+      </div>
+      <div class="irs-imza-box">
+        <div class="irs-imza-cizgi"></div>
+        <div class="irs-imza-label">Teslim Alan (Kaşe / İmza)</div>
+      </div>
+    </div>
+  </div>`;
 }
 
-function printIrsaliye(){
+async function printIrsaliye(){
   const items = orders.filter(o=>selectedIds.has(o.id));
   if(items.length === 0){ alert('İrsaliye için en az bir sipariş seç.'); return; }
-  document.getElementById('printArea').innerHTML = buildIrsaliyeHtml(items);
+  const kurumlarSet = [...new Set(items.map(o=>o.kurum))];
+  if(kurumlarSet.length > 1){
+    if(!confirm(`Seçili siparişler ${kurumlarSet.length} farklı kuruma ait. Her kurum için ayrı bir irsaliye oluşturulacak. Devam edilsin mi?`)) return;
+  }
+  let combined = '';
+  for(const kurumAd of kurumlarSet){
+    const no = await nextIrsaliyeNo();
+    const kurumItems = items.filter(o=>o.kurum===kurumAd);
+    combined += buildIrsaliyeHtml(kurumAd, kurumItems, no);
+  }
+  document.getElementById('printArea').innerHTML = combined;
   setTimeout(()=>window.print(), 50);
+}
+
+function fullBackup(){
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    kurumlar: KURUMLAR,
+    orders: orders,
+    cari: CARI_ODEMELER,
+    catalog: CATALOG,
+    firmaBilgi: firmaBilgi
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `deneme-crm-yedek-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function restoreFromBackupFile(file){
+  if(!file) return;
+  let data;
+  try{
+    const text = await file.text();
+    data = JSON.parse(text);
+  }catch(e){
+    alert('Dosya okunamadı. Geçerli bir yedek (.json) dosyası seçtiğinden emin ol.');
+    return;
+  }
+  const parcalar = [];
+  if(Array.isArray(data.kurumlar)) parcalar.push(`Kurumlar: ${data.kurumlar.length} kayıt`);
+  if(Array.isArray(data.orders)) parcalar.push(`Siparişler: ${data.orders.length} kayıt`);
+  if(Array.isArray(data.cari)) parcalar.push(`Cari: ${data.cari.length} kayıt`);
+  if(Array.isArray(data.catalog)) parcalar.push(`Katalog: ${data.catalog.length} kayıt`);
+  if(parcalar.length === 0){ alert('Bu dosyada tanınan bir veri bulunamadı.'); return; }
+  const onay = confirm(
+    `Bu yedek dosyasından şunlar geri yüklenecek:\n\n${parcalar.join('\n')}\n\n` +
+    `DİKKAT: Bu işlem şu anki verilerin ÜZERİNE YAZAR. Devam edilsin mi?`
+  );
+  if(!onay) return;
+  try{
+    if(Array.isArray(data.kurumlar)){ KURUMLAR = data.kurumlar; await setDoc(kurumlarDocRef, { list: KURUMLAR }); }
+    if(Array.isArray(data.cari)){ CARI_ODEMELER = data.cari; await setDoc(cariDocRef, { list: CARI_ODEMELER }); }
+    if(Array.isArray(data.catalog)){ CATALOG = data.catalog; await setDoc(catalogDocRef, { list: CATALOG, source: 'yedekten geri yüklendi', updatedAt: new Date().toISOString() }); }
+    if(Array.isArray(data.orders)){
+      const existing = await getDocs(ordersCollRef);
+      const batchDel = writeBatch(db);
+      existing.docs.forEach(d=>batchDel.delete(d.ref));
+      await batchDel.commit();
+      const batchAdd = writeBatch(db);
+      data.orders.forEach(o=>{
+        const { id, ...rest } = o;
+        batchAdd.set(doc(ordersCollRef), rest);
+      });
+      await batchAdd.commit();
+    }
+    alert('Geri yükleme tamamlandı.');
+  }catch(e){
+    console.error('Geri yükleme hatası', e);
+    alert('Geri yükleme sırasında bir hata oluştu: ' + e.message);
+  }
 }
 
 function buildPrintHtml(items, label){
@@ -3835,6 +3941,52 @@ async function convertToOrder(text){
 
 function renderPasswordPanel(){
   return `
+  <div class="panel" style="border-left-color:var(--green);">
+    <h3>🛡️ Veri Güvenliği / Yedekleme</h3>
+    <div class="empty-mini" style="margin-bottom:12px;">
+      Tüm verilerini (siparişler, kurumlar, cari, katalog) tek bir dosyaya indir. Düzenli olarak (örn. haftada bir) yedek almanı öneririz — yanlışlıkla silme durumunda bu dosyadan geri yükleyebilirsin.
+    </div>
+    <div class="panel-actions">
+      <button class="btn btn-primary" id="fullBackupBtn">💾 Tüm Verileri Yedekle (JSON İndir)</button>
+    </div>
+    <div style="border-top:1px dashed var(--border); margin-top:16px; padding-top:14px;">
+      <div class="empty-mini" style="margin-bottom:10px;">
+        <b>Yedekten Geri Yükle:</b> Daha önce indirdiğin bir yedek dosyasını seç. <span style="color:var(--red); font-weight:700;">Dikkat: mevcut verilerin üzerine yazar.</span>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="restoreFileInput" type="file" accept=".json">
+      </div>
+      <button class="btn btn-ghost" id="restoreBackupBtn">📤 Seçili Dosyadan Geri Yükle</button>
+    </div>
+  </div>
+  <div class="panel" style="border-left-color:var(--orange);">
+    <h3>🏢 Firma Bilgileri (İrsaliye Başlığında Kullanılır)</h3>
+    <div class="field">
+      <label for="firmaAdInput">Firma / Unvan *</label>
+      <input id="firmaAdInput" type="text" placeholder="örn. Mustafa Çavuş / İşler Kitapevi" value="${escapeAttr(firmaBilgi.ad)}">
+    </div>
+    <div class="field">
+      <label for="firmaAdresInput">Adres</label>
+      <textarea id="firmaAdresInput" placeholder="örn. Bağdat Cad. No:1 Kadıköy/İstanbul" rows="2">${escapeHtml(firmaBilgi.adres)}</textarea>
+    </div>
+    <div class="grid3">
+      <div class="field">
+        <label for="firmaVergiDaireInput">Vergi Dairesi</label>
+        <input id="firmaVergiDaireInput" type="text" placeholder="örn. Kadıköy" value="${escapeAttr(firmaBilgi.vergiDaire)}">
+      </div>
+      <div class="field">
+        <label for="firmaVergiNoInput">Vergi No</label>
+        <input id="firmaVergiNoInput" type="text" placeholder="örn. 1234567890" value="${escapeAttr(firmaBilgi.vergiNo)}">
+      </div>
+      <div class="field">
+        <label for="firmaTelefonInput">Telefon</label>
+        <input id="firmaTelefonInput" type="text" placeholder="örn. 0532 000 00 00" value="${escapeAttr(firmaBilgi.telefon)}">
+      </div>
+    </div>
+    <div class="panel-actions">
+      <button class="btn btn-primary" id="saveFirmaBilgiBtn">💾 Firma Bilgilerini Kaydet</button>
+    </div>
+  </div>
   <div class="panel" style="border-left-color:var(--orange);">
     <h3>👤 Profil</h3>
     <div class="field">
@@ -4000,36 +4152,57 @@ function renderCariPanel(){
 
 function renderKurumPanel(){
   const list = [...KURUMLAR].sort((a,b)=>a.ad.localeCompare(b.ad,'tr'));
+  const editing = editingKurumId ? KURUMLAR.find(k=>k.id===editingKurumId) : null;
+  const v = editing || { ad:'', yetkili:'', ilce:'', telefon:'', adres:'' };
+
   return `
   <div class="panel">
     <h3>🏫 Kurum Yönetimi</h3>
-    <div class="grid3" style="align-items:flex-end;">
+    ${editing ? `<div class="empty-mini" style="color:var(--orange-dark); font-style:normal; margin-bottom:12px; background:var(--orange-tint); padding:8px 12px; border-radius:8px;">✏️ <b>${escapeHtml(editing.ad)}</b> düzenleniyor</div>` : ''}
+    <div class="grid2">
       <div class="field">
-        <label for="kurumAdInput">Kurum Adı</label>
-        <input id="kurumAdInput" type="text" placeholder="örn. BORSA MTAL">
+        <label for="kurumAdInput">Kurum Adı *</label>
+        <input id="kurumAdInput" type="text" placeholder="örn. BORSA MTAL" value="${escapeAttr(v.ad)}">
       </div>
       <div class="field">
-        <label for="kurumIlceInput">İlçe (opsiyonel)</label>
-        <input id="kurumIlceInput" type="text" placeholder="örn. Kadıköy">
+        <label for="kurumYetkiliInput">Yetkili Adı</label>
+        <input id="kurumYetkiliInput" type="text" placeholder="örn. Ahmet Yılmaz" value="${escapeAttr(v.yetkili||'')}">
+      </div>
+    </div>
+    <div class="grid3">
+      <div class="field">
+        <label for="kurumIlceInput">İlçe</label>
+        <input id="kurumIlceInput" type="text" placeholder="örn. Kadıköy" value="${escapeAttr(v.ilce||'')}">
       </div>
       <div class="field">
-        <label for="kurumTelInput">Telefon (opsiyonel)</label>
-        <input id="kurumTelInput" type="text" placeholder="örn. 0532 000 00 00">
+        <label for="kurumTelInput">Telefon</label>
+        <input id="kurumTelInput" type="text" placeholder="örn. 0532 000 00 00" value="${escapeAttr(v.telefon||'')}">
+      </div>
+      <div class="field">
+        <label for="kurumAdresInput">Adres</label>
+        <input id="kurumAdresInput" type="text" placeholder="örn. Bağdat Cad. No:1" value="${escapeAttr(v.adres||'')}">
       </div>
     </div>
     <div class="panel-actions" style="margin-bottom:16px;">
-      <button class="btn btn-primary" id="addKurumBtn">+ Kurum Ekle</button>
+      ${editing
+        ? `<button class="btn btn-primary" id="addKurumBtn">💾 Kaydet</button>
+           <button class="btn btn-ghost" id="cancelKurumEditBtn">Vazgeç</button>`
+        : `<button class="btn btn-primary" id="addKurumBtn">+ Kurum Ekle</button>`
+      }
     </div>
     ${list.length === 0 ? '<div class="empty-mini">Henüz kayıtlı kurum yok. Yukarıdan ekleyebilirsin.</div>' : `
     <div class="list">
       ${list.map(k=>`
-        <div class="card" style="padding:10px 14px;">
+        <div class="card" style="padding:10px 14px; ${editingKurumId===k.id ? 'border-color:var(--orange); background:var(--orange-tint);' : ''}">
           <div class="card-top" style="margin-bottom:0;">
             <div>
               <div class="who" style="font-size:14px;">${escapeHtml(k.ad)}</div>
-              <div class="what">${[k.ilce, k.telefon].filter(Boolean).map(escapeHtml).join(' · ')}</div>
+              <div class="what">${[k.yetkili, k.ilce, k.telefon, k.adres].filter(Boolean).map(escapeHtml).join(' · ')}</div>
             </div>
-            <button class="icon-btn del kurumDelBtn" data-id="${k.id}">Sil</button>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="icon-btn kurumEditBtn" data-id="${k.id}">Düzenle</button>
+              <button class="icon-btn del kurumDelBtn" data-id="${k.id}">Sil</button>
+            </div>
           </div>
         </div>
       `).join('')}
@@ -4238,10 +4411,24 @@ function attachEvents(){
     const ad = document.getElementById('kurumAdInput').value;
     const tel = document.getElementById('kurumTelInput').value;
     const ilce = document.getElementById('kurumIlceInput').value;
-    addKurum(ad, tel, ilce);
+    const yetkili = document.getElementById('kurumYetkiliInput') ? document.getElementById('kurumYetkiliInput').value : '';
+    const adres = document.getElementById('kurumAdresInput') ? document.getElementById('kurumAdresInput').value : '';
+    addKurum(ad, tel, ilce, yetkili, adres);
   });
   document.querySelectorAll('.kurumDelBtn').forEach(b=>{
     b.addEventListener('click', ()=>deleteKurum(b.dataset.id));
+  });
+  document.querySelectorAll('.kurumEditBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      editingKurumId = b.dataset.id;
+      render();
+      setTimeout(()=>{ const el = document.getElementById('kurumAdInput'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth', block:'center'}); }}, 0);
+    });
+  });
+  const cancelKurumEditBtn = document.getElementById('cancelKurumEditBtn');
+  if(cancelKurumEditBtn) cancelKurumEditBtn.addEventListener('click', ()=>{
+    editingKurumId = null;
+    render();
   });
 
   const addCariOdemeBtn = document.getElementById('addCariOdemeBtn');
@@ -4261,6 +4448,23 @@ function attachEvents(){
   const saveDisplayNameBtn = document.getElementById('saveDisplayNameBtn');
   if(saveDisplayNameBtn) saveDisplayNameBtn.addEventListener('click', ()=>{
     saveDisplayName(document.getElementById('displayNameInput').value);
+  });
+  const saveFirmaBilgiBtn = document.getElementById('saveFirmaBilgiBtn');
+  if(saveFirmaBilgiBtn) saveFirmaBilgiBtn.addEventListener('click', ()=>{
+    saveFirmaBilgi({
+      ad: document.getElementById('firmaAdInput').value,
+      adres: document.getElementById('firmaAdresInput').value,
+      vergiDaire: document.getElementById('firmaVergiDaireInput').value,
+      vergiNo: document.getElementById('firmaVergiNoInput').value,
+      telefon: document.getElementById('firmaTelefonInput').value
+    });
+  });
+  const fullBackupBtn = document.getElementById('fullBackupBtn');
+  if(fullBackupBtn) fullBackupBtn.addEventListener('click', fullBackup);
+  const restoreBackupBtn = document.getElementById('restoreBackupBtn');
+  if(restoreBackupBtn) restoreBackupBtn.addEventListener('click', ()=>{
+    const file = document.getElementById('restoreFileInput').files[0];
+    restoreFromBackupFile(file);
   });
 
   const asistanInput = document.getElementById('asistanInput');
@@ -4447,6 +4651,7 @@ document.querySelectorAll('#navRail button[data-view]').forEach(b=>{
     selectedIds.clear();
     formOpen = false;
     editingId = null;
+    editingKurumId = null;
     showBulkForm = false;
     prefillOrder = null;
     formPrefillWarnings = [];
