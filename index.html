@@ -1668,6 +1668,7 @@
       <button type="button" id="navKurumlar" data-view="kurum"><span class="nav-icon"><i data-lucide="building-2"></i></span>Kurumlar</button>
       <button type="button" id="navCari" data-view="cari"><span class="nav-icon"><i data-lucide="wallet"></i></span>Cari</button>
       <button type="button" id="navKatalog" data-view="katalog"><span class="nav-icon"><i data-lucide="book-open"></i></span>Katalog</button>
+      <button type="button" id="navAnalize" data-view="analiz"><span class="nav-icon"><i data-lucide="bar-chart-2"></i></span>Analiz</button>
       <button type="button" id="navAsistan" data-view="asistan"><span class="nav-icon"><i data-lucide="bot"></i></span>Asistan</button>
       <div class="nav-rail-sep"></div>
       <button type="button" id="navAyarlar" data-view="ayarlar"><span class="nav-icon"><i data-lucide="settings"></i></span>Ayarlar</button>
@@ -1741,6 +1742,7 @@ const auth = getAuth(fbApp);
 const fns = getFunctions(fbApp, 'europe-west1');
 const askAssistantFn = httpsCallable(fns, 'askAssistant');
 const parseOrderFn = httpsCallable(fns, 'parseOrder');
+const generatePortalTokenFn = httpsCallable(fns, 'generatePortalToken');
 
 let currentUid = null;
 let profileDocRef = null;
@@ -1863,6 +1865,8 @@ let dateFrom = '';
 let dateTo = '';
 let activeView = 'siparisler';
 let editingKurumId = null;
+let portalLinkFor = null;
+let generatingPortalFor = null;
 let asistanQuestion = '';
 let asistanHistory = [];
 let asistanLoading = false;
@@ -2011,6 +2015,28 @@ function loadKurumlar(){
   });
 }
 
+async function generatePortalLink(kurumId, kurumAd){
+  generatingPortalFor = kurumId;
+  render();
+  try{
+    const result = await generatePortalTokenFn({ kurumAd });
+    const token = result.data && result.data.token;
+    if(!token) throw new Error('Token alınamadı.');
+    // Kurumun kaydına token'ı yaz
+    const idx = KURUMLAR.findIndex(k=>k.id===kurumId);
+    if(idx > -1){
+      KURUMLAR[idx].portalToken = token;
+      await setDoc(kurumlarDocRef, { list: KURUMLAR });
+    }
+    portalLinkFor = kurumId;
+  }catch(e){
+    console.error('Portal token hatası', e);
+    alert('Portal linki oluşturulamadı: '+e.message);
+  }
+  generatingPortalFor = null;
+  render();
+}
+
 async function addKurum(ad, telefon, ilce, yetkili, adres){
   ad = (ad||'').trim();
   if(!ad){ alert('Kurum adı gerekli.'); return; }
@@ -2117,6 +2143,14 @@ function isInNext15Days(iso){
 
 function calcTotal(o){
   return (Number(o.adet)||0) * (Number(o.fiyat)||0);
+}
+
+function calcKar(o){
+  if(!o.alisFiyat || !Number(o.alisFiyat)) return null;
+  const adet = Number(o.adet)||0;
+  const satis = Number(o.fiyat)||0;
+  const alis = Number(o.alisFiyat)||0;
+  return { kar: (satis - alis) * adet, marj: satis > 0 ? Math.round((satis - alis)/satis*100) : 0 };
 }
 
 const AY_ADLARI = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
@@ -2652,7 +2686,7 @@ function closeForm(){
 
 async function submitForm(e){
   e.preventDefault();
-  const val = (id) => document.getElementById(id).value;
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
   const data = {
     kurum: val('f-kurum').trim(),
     yayinevi: val('f-yayinevi').trim(),
@@ -2663,6 +2697,7 @@ async function submitForm(e){
     uygulamaTarihi: val('f-uygulamaTarihi'),
     adet: val('f-adet').trim(),
     fiyat: val('f-fiyat').trim(),
+    alisFiyat: val('f-alis').trim(),
     durum: val('f-durum'),
     not: val('f-not').trim()
   };
@@ -2785,10 +2820,315 @@ function distinctValues(field){
   return [...new Set(orders.map(o=>o[field]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
 }
 
+function renderAnalizPanel(){
+  // --- Karlılık Analizi ---
+  const karlilikOrders = orders.filter(o=>o.durum!=='İptal' && o.alisFiyat && Number(o.alisFiyat)>0);
+  const toplamCiro = orders.filter(o=>o.durum!=='İptal').reduce((s,o)=>s+calcTotal(o),0);
+  const toplamKar = karlilikOrders.reduce((s,o)=>{ const k=calcKar(o); return s+(k?k.kar:0); },0);
+  const karlilikVarMi = karlilikOrders.length > 0;
+
+  // Kurum bazında karlılık
+  const kurumKar = new Map();
+  karlilikOrders.forEach(o=>{
+    const k = calcKar(o);
+    if(!k) return;
+    if(!kurumKar.has(o.kurum)) kurumKar.set(o.kurum, { ciro:0, kar:0, adet:0 });
+    const m = kurumKar.get(o.kurum);
+    m.ciro += calcTotal(o);
+    m.kar += k.kar;
+    m.adet += Number(o.adet)||0;
+  });
+  const kurumKarRows = [...kurumKar.entries()]
+    .map(([ad,v])=>({ ad, ...v, marj: v.ciro>0 ? Math.round(v.kar/v.ciro*100) : 0 }))
+    .sort((a,b)=>b.kar-a.kar);
+
+  // Ürün (yayınevi) bazında karlılık
+  const urunKar = new Map();
+  karlilikOrders.forEach(o=>{
+    const k = calcKar(o);
+    if(!k) return;
+    const key = [o.yayinevi, o.seri, o.sinif].filter(Boolean).join(' · ');
+    if(!urunKar.has(key)) urunKar.set(key, { ciro:0, kar:0, adet:0 });
+    const m = urunKar.get(key);
+    m.ciro += calcTotal(o);
+    m.kar += k.kar;
+    m.adet += Number(o.adet)||0;
+  });
+  const urunKarRows = [...urunKar.entries()]
+    .map(([ad,v])=>({ ad, ...v, marj: v.ciro>0 ? Math.round(v.kar/v.ciro*100) : 0 }))
+    .sort((a,b)=>b.kar-a.kar)
+    .slice(0,10);
+
+  // --- Tahsilat Sağlığı ---
+  const borcMap = new Map();
+  orders.filter(o=>o.durum!=='İptal').forEach(o=>{
+    borcMap.set(o.kurum, (borcMap.get(o.kurum)||0) + calcTotal(o));
+  });
+  const odemeMap = new Map();
+  CARI_ODEMELER.forEach(p=>{
+    odemeMap.set(p.kurum, (odemeMap.get(p.kurum)||0) + (Number(p.tutar)||0));
+  });
+  const tahsilatRows = [...new Set([...borcMap.keys(), ...odemeMap.keys()])].map(ad=>{
+    const borc = borcMap.get(ad)||0;
+    const odeme = odemeMap.get(ad)||0;
+    const bakiye = borc - odeme;
+    const skor = hesaplaTahsilatSkoru(ad);
+    return { ad, borc, odeme, bakiye, skor };
+  }).sort((a,b)=>{ const sA=a.skor?a.skor.skor:100, sB=b.skor?b.skor.skor:100; return sA!==sB?sA-sB:b.bakiye-a.bakiye; });
+
+  const riskliSayisi = tahsilatRows.filter(r=>r.skor&&r.skor.skor<45&&r.bakiye>0).length;
+  const dikkatliSayisi = tahsilatRows.filter(r=>r.skor&&r.skor.skor>=45&&r.skor.skor<75&&r.bakiye>0).length;
+  const iyiSayisi = tahsilatRows.filter(r=>r.skor&&r.skor.skor>=75).length;
+
+  // --- Tahminler ---
+  const tahminler = hesaplaTahminler();
+
+  return `
+  ${karlilikVarMi ? `
+  <div class="panel" style="border-left-color:var(--green);">
+    <h3>💹 Karlılık Analizi</h3>
+    <div class="stats" style="grid-template-columns:1fr 1fr 1fr; margin-bottom:16px;">
+      <div class="stat">
+        <div class="n" style="font-size:18px;">${fmtTL(toplamCiro)}</div>
+        <div class="l">Toplam Ciro</div>
+      </div>
+      <div class="stat">
+        <div class="n" style="font-size:18px; color:var(--green);">${fmtTL(toplamKar)}</div>
+        <div class="l">Toplam Kar</div>
+      </div>
+      <div class="stat">
+        <div class="n" style="font-size:18px; color:${toplamCiro>0&&toplamKar/toplamCiro>0.2?'var(--green)':'var(--orange-dark)'};">${toplamCiro>0?Math.round(toplamKar/toplamCiro*100):0}%</div>
+        <div class="l">Ortalama Marj</div>
+      </div>
+    </div>
+    <div class="empty-mini" style="margin-bottom:10px;">Not: Alış fiyatı girilmiş siparişler baz alınıyor (${karlilikOrders.length}/${orders.filter(o=>o.durum!=='İptal').length} sipariş).</div>
+
+    ${kurumKarRows.length > 0 ? `
+    <h4 style="font-size:12.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.3px; margin-bottom:8px; color:var(--ink-soft);">Kurum Bazında Karlılık</h4>
+    <div class="orders-table-wrap" style="margin-bottom:16px;">
+      <table class="orders-table">
+        <thead><tr><th>Kurum</th><th style="text-align:right;">Ciro</th><th style="text-align:right;">Kar</th><th style="text-align:right;">Marj</th></tr></thead>
+        <tbody>
+          ${kurumKarRows.map(r=>`<tr>
+            <td class="t-kurum">${escapeHtml(r.ad)}</td>
+            <td class="t-num">${fmtTL(r.ciro)}</td>
+            <td class="t-num" style="color:${r.kar>=0?'var(--green)':'var(--red)'}; font-weight:800;">${fmtTL(r.kar)}</td>
+            <td class="t-num">
+              <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:800; background:${r.marj>=20?'var(--green-tint)':r.marj>=10?'var(--orange-tint)':'var(--red-tint)'}; color:${r.marj>=20?'var(--green)':r.marj>=10?'var(--orange-dark)':'var(--red)'};">%${r.marj}</span>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : ''}
+
+    ${urunKarRows.length > 0 ? `
+    <h4 style="font-size:12.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.3px; margin-bottom:8px; color:var(--ink-soft);">Ürün Bazında Karlılık (Top 10)</h4>
+    <div class="orders-table-wrap">
+      <table class="orders-table">
+        <thead><tr><th>Ürün</th><th style="text-align:right;">Ciro</th><th style="text-align:right;">Kar</th><th style="text-align:right;">Marj</th></tr></thead>
+        <tbody>
+          ${urunKarRows.map(r=>`<tr>
+            <td class="t-kurum">${escapeHtml(r.ad)}</td>
+            <td class="t-num">${fmtTL(r.ciro)}</td>
+            <td class="t-num" style="color:${r.kar>=0?'var(--green)':'var(--red)'}; font-weight:800;">${fmtTL(r.kar)}</td>
+            <td class="t-num">
+              <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:800; background:${r.marj>=20?'var(--green-tint)':r.marj>=10?'var(--orange-tint)':'var(--red-tint)'}; color:${r.marj>=20?'var(--green)':r.marj>=10?'var(--orange-dark)':'var(--red)'};">%${r.marj}</span>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : ''}
+  </div>` : `
+  <div class="panel" style="border-left-color:var(--green);">
+    <h3>💹 Karlılık Analizi</h3>
+    <div class="empty-mini">Karlılık analizi için sipariş formunda <b>Alış Fiyatı</b> alanını doldur. Mevcut siparişleri düzenleyerek de ekleyebilirsin.</div>
+  </div>`}
+
+  <div class="panel" style="border-left-color:var(--orange); margin-top:16px;">
+    <h3>🎯 Sipariş Beklenenler</h3>
+    <div class="empty-mini" style="margin-bottom:12px;">Geçmiş sipariş örüntüsüne göre yakında sipariş vermesi beklenen kurumlar.</div>
+    ${tahminler.length === 0 ? `<div class="empty-mini">Henüz tahmin üretilecek yeterli veri yok. Sipariş sayısı arttıkça bu bölüm dolacak.</div>` : `
+    <div class="list">
+      ${tahminler.map(t=>{
+        const tel = t.telefon ? t.telefon.replace(/\D/g,'').replace(/^0/,'') : '';
+        return `<div class="card" style="padding:10px 14px;">
+          <div class="card-top" style="margin-bottom:4px;">
+            <div>
+              <div class="who" style="font-size:14px;">${escapeHtml(t.kurum)}</div>
+              ${t.enCokUrun ? `<div class="what">${escapeHtml(t.enCokUrun)}</div>` : ''}
+            </div>
+            ${tel ? `<a href="https://wa.me/90${tel}" target="_blank" class="btn btn-ghost btn-small" style="text-decoration:none; color:var(--green);">💬 WA</a>` : ''}
+          </div>
+          <div class="card-meta">
+            ${t.sezonUyarisi
+              ? `<span>📅 Geçen yıl bu dönemde sipariş vermişti</span>`
+              : `<span>⏳ <b>${t.gecenGun}</b> gündür yok · Ort. <b>${t.ortAralik}</b> gün</span>`}
+            <span>${t.siperisSayisi} geçmiş sipariş</span>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`}
+  </div>
+
+  <div class="panel" style="border-left-color:var(--red); margin-top:16px;">
+    <h3>💳 Tahsilat Sağlığı</h3>
+    <div class="card-meta" style="margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+      <span>🔴 Riskli: <b style="color:var(--red);">${riskliSayisi}</b></span>
+      <span>🟡 Dikkatli: <b style="color:var(--orange-dark);">${dikkatliSayisi}</b></span>
+      <span>🟢 İyi: <b style="color:var(--green);">${iyiSayisi}</b></span>
+      <span>Toplam: <b>${tahsilatRows.length} kurum</b></span>
+    </div>
+    ${tahsilatRows.length === 0 ? '<div class="empty-mini">Henüz veri yok.</div>' : `
+    <div class="orders-table-wrap">
+      <table class="orders-table">
+        <thead><tr><th>Kurum</th><th>Skor</th><th style="text-align:right;">Borç</th><th style="text-align:right;">Ödenen</th><th style="text-align:right;">Bakiye</th><th style="text-align:center;">Ort. Ödeme</th><th></th></tr></thead>
+        <tbody>
+          ${tahsilatRows.map(r=>{
+            const s = r.skor;
+            const tel = (KURUMLAR.find(k=>k.ad===r.ad)||{}).telefon||'';
+            const telTemiz = tel.replace(/\D/g,'').replace(/^0/,'');
+            return `<tr>
+              <td class="t-kurum">${escapeHtml(r.ad)}</td>
+              <td>${s ? `<span style="font-weight:800; color:${s.renk};">${s.emoji} ${s.etiket}</span>` : '—'}</td>
+              <td class="t-num">${fmtTL(r.borc)}</td>
+              <td class="t-num" style="color:var(--green);">${fmtTL(r.odeme)}</td>
+              <td class="t-num" style="font-weight:800; color:${r.bakiye>0?'var(--red)':'var(--green)'};">${fmtTL(r.bakiye)}</td>
+              <td class="t-num">${s&&s.ortGecikme!==null?`${s.ortGecikme} gün`:'—'}</td>
+              <td>${telTemiz ? `<a href="https://wa.me/90${telTemiz}" target="_blank" class="icon-btn" style="color:var(--green); text-decoration:none; font-size:11px;">💬 WA</a>` : ''}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`}
+  </div>`;
+}
+
+function hesaplaTahminler(){
+  if(!loaded || orders.length === 0) return [];
+
+  const bugun = new Date();
+  bugun.setHours(0,0,0,0);
+  const bugunStr = bugun.toISOString().slice(0,10);
+
+  // Her kurum için sipariş geçmişini analiz et
+  const kurumSiparisler = new Map();
+  orders.filter(o=>o.durum!=='İptal' && o.uygulamaTarihi).forEach(o=>{
+    if(!kurumSiparisler.has(o.kurum)) kurumSiparisler.set(o.kurum, []);
+    kurumSiparisler.get(o.kurum).push(o);
+  });
+
+  const tahminler = [];
+
+  // 1. Aktif siparişi olmayan ama geçmişte sipariş vermiş kurumlar
+  KURUMLAR.forEach(k=>{
+    const siparisler = kurumSiparisler.get(k.ad) || [];
+    if(siparisler.length === 0) return;
+
+    // Son sipariş tarihi
+    const sonTarih = siparisler
+      .map(o=>o.uygulamaTarihi)
+      .sort()
+      .slice(-1)[0];
+
+    const sonTarihDate = new Date(sonTarih+'T00:00:00');
+    const gecenGun = Math.floor((bugun - sonTarihDate)/86400000);
+
+    // Ortalama sipariş aralığı
+    const tarihler = [...new Set(siparisler.map(o=>o.uygulamaTarihi))].sort();
+    let ortAralik = 60; // varsayılan 60 gün
+    if(tarihler.length >= 2){
+      const araliklarGun = [];
+      for(let i=1; i<tarihler.length; i++){
+        const d1 = new Date(tarihler[i-1]+'T00:00:00');
+        const d2 = new Date(tarihler[i]+'T00:00:00');
+        const fark = Math.floor((d2-d1)/86400000);
+        if(fark > 0 && fark < 400) araliklarGun.push(fark);
+      }
+      if(araliklarGun.length > 0){
+        ortAralik = Math.round(araliklarGun.reduce((s,g)=>s+g,0)/araliklarGun.length);
+      }
+    }
+
+    // Aktif (bekleyen/verilen) sipariş var mı?
+    const aktifSiparis = siparisler.filter(o=>
+      (o.durum === 'Bekliyor' || o.durum === 'Sipariş Verildi') &&
+      o.uygulamaTarihi >= bugunStr
+    );
+
+    if(aktifSiparis.length > 0) return; // Zaten aktif sipariş var, tahmine gerek yok
+
+    // Geçen gün ortalama aralığın %80'ini geçtiyse uyar
+    const esik = Math.round(ortAralik * 0.8);
+    if(gecenGun < esik) return;
+
+    // En çok sipariş verdiği ürün türünü bul
+    const urunSayilari = new Map();
+    siparisler.forEach(o=>{
+      const key = [o.yayinevi, o.seri, o.sinif].filter(Boolean).join(' · ');
+      urunSayilari.set(key, (urunSayilari.get(key)||0)+1);
+    });
+    const enCokUrun = [...urunSayilari.entries()].sort((a,b)=>b[1]-a[1])[0];
+
+    // Gecikme skoru: ne kadar geç, o kadar yüksek öncelik
+    const gecikmeSkoru = Math.round((gecenGun - esik) / ortAralik * 100);
+
+    tahminler.push({
+      kurum: k.ad,
+      telefon: k.telefon || '',
+      gecenGun,
+      ortAralik,
+      enCokUrun: enCokUrun ? enCokUrun[0] : '',
+      siperisSayisi: siparisler.length,
+      oncelik: gecikmeSkoru
+    });
+  });
+
+  // 2. Sezon analizi — geçen yıl Eylül-Ekim'de sipariş vermiş ama bu yıl vermemiş
+  const bugunAy = bugun.getMonth(); // 0=Ocak, 8=Eylül, 9=Ekim
+  const bugunYil = bugun.getFullYear();
+  const sezonAylari = [8,9,10,1,2]; // Eylül,Ekim,Kasım,Şubat,Mart — yoğun dönemler
+
+  if(sezonAylari.includes(bugunAy)){
+    const gecenYilStr = String(bugunYil-1);
+    const ayStr = String(bugunAy+1).padStart(2,'0');
+
+    KURUMLAR.forEach(k=>{
+      // Zaten tahmin listesinde varsa ekleme
+      if(tahminler.some(t=>t.kurum===k.ad)) return;
+
+      const siparisler = kurumSiparisler.get(k.ad) || [];
+      const gecenYilAySiparisler = siparisler.filter(o=>
+        o.uygulamaTarihi && o.uygulamaTarihi.startsWith(`${gecenYilStr}-${ayStr}`)
+      );
+      if(gecenYilAySiparisler.length === 0) return;
+
+      const buYilAySiparisler = siparisler.filter(o=>
+        o.uygulamaTarihi && o.uygulamaTarihi.startsWith(`${bugunYil}-${ayStr}`)
+      );
+      if(buYilAySiparisler.length > 0) return;
+
+      const enCokUrun = gecenYilAySiparisler[0];
+      tahminler.push({
+        kurum: k.ad,
+        telefon: k.telefon || '',
+        gecenGun: null,
+        ortAralik: 365,
+        enCokUrun: [enCokUrun.yayinevi, enCokUrun.seri, enCokUrun.sinif].filter(Boolean).join(' · '),
+        siperisSayisi: siparisler.length,
+        oncelik: 50,
+        sezonUyarisi: true
+      });
+    });
+  }
+
+  return tahminler.sort((a,b)=>b.oncelik-a.oncelik).slice(0,8);
+}
+
 function renderReminderSidebar(){
   if(!loaded){
     return `<h2>🔔 Hatırlatma</h2><div class="sidebar-sub">Yükleniyor…</div>`;
   }
+
   const map = new Map();
   orders.filter(o=>o.durum!=='İptal' && isInNext15Days(o.uygulamaTarihi)).forEach(o=>{
     const key = [o.yayinevi,o.seri,o.sinavSayisi,o.sinavTuru,o.sinif,o.uygulamaTarihi].join('|');
@@ -2800,6 +3140,8 @@ function renderReminderSidebar(){
     g.durumlar.push(o.durum);
   });
   const items = [...map.values()].sort((a,b)=>(a.uygulamaTarihi||'').localeCompare(b.uygulamaTarihi||''));
+
+  const bekleyenTahmin = hesaplaTahminler().length;
 
   let body;
   if(items.length === 0){
@@ -2822,8 +3164,13 @@ function renderReminderSidebar(){
 
   return `
     <h2>🔔 Hatırlatma</h2>
-    <div class="sidebar-sub">15 gün içinde tarihi gelen ürünler (tekil)</div>
+    <div class="sidebar-sub">15 gün içinde tarihi gelen ürünler</div>
     ${body}
+    ${bekleyenTahmin > 0 ? `
+    <div style="margin-top:14px; padding:10px 12px; background:var(--orange-tint); border-radius:8px; border:1px solid var(--orange);">
+      <div style="font-size:12px; font-weight:700; color:var(--orange-dark);">🎯 ${bekleyenTahmin} kurumdan sipariş bekleniyor</div>
+      <div style="font-size:11px; color:var(--ink-soft); margin-top:3px;">Detay için Analiz sekmesine bak</div>
+    </div>` : ''}
   `;
 }
 
@@ -2877,6 +3224,8 @@ function render(){
     html = renderCariPanel();
   } else if(activeView === 'katalog'){
     html = renderCatalogPanel();
+  } else if(activeView === 'analiz'){
+    html = renderAnalizPanel();
   } else if(activeView === 'asistan'){
     html = renderAsistanPanel();
   } else if(activeView === 'ayarlar'){
@@ -3430,12 +3779,18 @@ function renderForm(editing, prefill){
           <input id="f-adet" name="adet" type="number" step="1" value="${escapeAttr(o.adet)}">
         </div>
         <div class="field">
-          <label for="f-fiyat">Birim Fiyat (₺)</label>
+          <label for="f-fiyat">Satış Fiyatı (₺)</label>
           <input id="f-fiyat" name="fiyat" type="number" step="0.01" value="${escapeAttr(o.fiyat)}">
         </div>
         <div class="field">
-          <label>Toplam</label>
-          <div class="calc-hint" id="totalPreview" style="margin-top:9px; font-weight:700; font-size:14px; color:var(--ink);">${fmtTL(calcTotal(o))}</div>
+          <label for="f-alis">Alış Fiyatı (₺) <span style="font-weight:400; color:var(--ink-soft);">opsiyonel</span></label>
+          <input id="f-alis" name="alisFiyat" type="number" step="0.01" placeholder="Yayınevine ödenen" value="${escapeAttr(o.alisFiyat||'')}">
+        </div>
+      </div>
+      <div class="field" style="margin-top:-8px;">
+        <div class="card-meta" style="font-size:12.5px;">
+          <span>Toplam: <b id="totalPreview">${fmtTL(calcTotal(o))}</b></span>
+          ${o.alisFiyat && o.adet ? `<span style="color:var(--green);">Kar: <b>${fmtTL((Number(o.fiyat)-Number(o.alisFiyat))*Number(o.adet))}</b> (%${Math.round((Number(o.fiyat)-Number(o.alisFiyat))/Number(o.fiyat)*100)})</span>` : ''}
         </div>
       </div>
       <div class="field">
@@ -4130,8 +4485,70 @@ async function changePassword(){
   }
 }
 
+function hesaplaTahsilatSkoru(kurumAd){
+  const kurumOdemeler = CARI_ODEMELER
+    .filter(p=>p.kurum===kurumAd && p.tarih)
+    .sort((a,b)=>a.tarih.localeCompare(b.tarih));
+
+  const kurumSiparisler = orders
+    .filter(o=>o.kurum===kurumAd && o.durum!=='İptal' && o.uygulamaTarihi)
+    .sort((a,b)=>a.uygulamaTarihi.localeCompare(b.uygulamaTarihi));
+
+  if(kurumSiparisler.length===0) return null;
+
+  const borc = kurumSiparisler.reduce((s,o)=>s+calcTotal(o),0);
+  const odeme = kurumOdemeler.reduce((s,p)=>s+(Number(p.tutar)||0),0);
+  const bakiye = borc - odeme;
+  const bakiyeOran = borc > 0 ? bakiye/borc : 0;
+
+  // Ortalama ödeme gecikmesi (gün) — sipariş uygulama tarihi baz alınıyor
+  let gecikmeGunleri = [];
+  kurumOdemeler.forEach(odeme=>{
+    const odTarih = new Date(odeme.tarih+'T00:00:00');
+    // Bu ödemeye en yakın geçmiş siparişi bul
+    const yakinSiparis = kurumSiparisler
+      .filter(o=>new Date(o.uygulamaTarihi+'T00:00:00') <= odTarih)
+      .slice(-1)[0];
+    if(yakinSiparis){
+      const fark = Math.floor((odTarih - new Date(yakinSiparis.uygulamaTarihi+'T00:00:00'))/86400000);
+      if(fark >= 0 && fark < 365) gecikmeGunleri.push(fark);
+    }
+  });
+  const ortGecikme = gecikmeGunleri.length > 0
+    ? Math.round(gecikmeGunleri.reduce((s,g)=>s+g,0)/gecikmeGunleri.length)
+    : null;
+
+  // Son 90 günde ödeme var mı?
+  const bugun = new Date();
+  const son90 = new Date(bugun); son90.setDate(bugun.getDate()-90);
+  const sonOdemeVarMi = kurumOdemeler.some(p=>new Date(p.tarih+'T00:00:00')>=son90);
+
+  // Skor hesaplama (0-100)
+  let skor = 100;
+  if(bakiyeOran > 0.8) skor -= 40;
+  else if(bakiyeOran > 0.5) skor -= 25;
+  else if(bakiyeOran > 0.2) skor -= 10;
+
+  if(ortGecikme !== null){
+    if(ortGecikme > 90) skor -= 30;
+    else if(ortGecikme > 45) skor -= 20;
+    else if(ortGecikme > 21) skor -= 10;
+  }
+
+  if(bakiye > 0 && !sonOdemeVarMi) skor -= 15;
+
+  skor = Math.max(0, Math.min(100, skor));
+
+  let renk, etiket, emoji;
+  if(skor >= 75){ renk='var(--green)'; etiket='İyi Ödeyici'; emoji='🟢'; }
+  else if(skor >= 45){ renk='var(--orange-dark)'; etiket='Dikkatli'; emoji='🟡'; }
+  else { renk='var(--red)'; etiket='Riskli'; emoji='🔴'; }
+
+  return { skor, renk, etiket, emoji, bakiyeOran, ortGecikme, sonOdemeVarMi, bakiye, borc, odeme };
+}
+
 function renderCariPanel(){
-  // Kurum bazında borç (iptal hariç tüm siparişlerin toplamı) ve ödeme toplamı
+  // Kurum bazında borç ve ödeme toplamı
   const borcMap = new Map();
   orders.filter(o=>o.durum!=='İptal').forEach(o=>{
     borcMap.set(o.kurum, (borcMap.get(o.kurum)||0) + calcTotal(o));
@@ -4145,10 +4562,13 @@ function renderCariPanel(){
   const rows = [...kurumAdlari].map(ad=>{
     const borc = borcMap.get(ad)||0;
     const odeme = odemeMap.get(ad)||0;
-    return { ad, borc, odeme, bakiye: borc - odeme };
+    const skoru = hesaplaTahsilatSkoru(ad);
+    return { ad, borc, odeme, bakiye: borc - odeme, skoru };
   }).sort((a,b)=>b.bakiye - a.bakiye);
 
   const toplamBakiye = rows.reduce((s,r)=>s+r.bakiye,0);
+  const riskliSayisi = rows.filter(r=>r.skoru && r.skoru.skor < 45 && r.bakiye > 0).length;
+  const dikkatliSayisi = rows.filter(r=>r.skoru && r.skoru.skor >= 45 && r.skoru.skor < 75 && r.bakiye > 0).length;
 
   const sonOdemeler = [...CARI_ODEMELER].sort((a,b)=>(b.tarih||'').localeCompare(a.tarih||'')).slice(0,15);
 
@@ -4181,24 +4601,36 @@ function renderCariPanel(){
       <button class="btn btn-primary" id="addCariOdemeBtn">+ Ödeme Ekle</button>
     </div>
 
-    <div class="card-meta" style="margin-bottom:10px;">
-      <span>Toplam Bakiye: <b class="${toplamBakiye>0?'total':''}" style="${toplamBakiye>0?'color:var(--red);':'color:var(--green);'}">${fmtTL(toplamBakiye)}</b></span>
+    <div class="card-meta" style="margin-bottom:14px;">
+      <span>Toplam Bakiye: <b style="${toplamBakiye>0?'color:var(--red);':'color:var(--green);'}">${fmtTL(toplamBakiye)}</b></span>
+      ${riskliSayisi > 0 ? `<span>🔴 Riskli: <b>${riskliSayisi} kurum</b></span>` : ''}
+      ${dikkatliSayisi > 0 ? `<span>🟡 Dikkatli: <b>${dikkatliSayisi} kurum</b></span>` : ''}
     </div>
 
     ${rows.length === 0 ? '<div class="empty-mini">Henüz sipariş veya ödeme kaydı yok.</div>' : `
     <div class="list" style="margin-bottom:18px;">
-      ${rows.map(r=>`
-        <div class="card" style="padding:10px 14px;">
-          <div class="card-top" style="margin-bottom:0;">
-            <div class="who" style="font-size:14px;">${escapeHtml(r.ad)}</div>
-            <span style="font-weight:800; font-size:14px; color:${r.bakiye>0?'var(--red)':'var(--green)'};">${fmtTL(r.bakiye)}</span>
+      ${rows.map(r=>{
+        const s = r.skoru;
+        return `
+        <div class="card" style="padding:10px 14px; ${s && s.skor < 45 && r.bakiye > 0 ? 'border-color:var(--red); background:var(--red-tint);' : s && s.skor < 75 && r.bakiye > 0 ? 'border-color:var(--orange); background:var(--orange-tint);' : ''}">
+          <div class="card-top" style="margin-bottom:6px;">
+            <div>
+              <div class="who" style="font-size:14px;">${escapeHtml(r.ad)}</div>
+              ${s ? `<div class="what" style="margin-top:2px;">${s.emoji} <b style="color:${s.renk};">${s.etiket}</b> · Skor: ${s.skor}/100${s.ortGecikme !== null ? ` · Ort. ödeme: <b>${s.ortGecikme} gün</b>` : ''}</div>` : ''}
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:800; font-size:14px; color:${r.bakiye>0?'var(--red)':'var(--green)'};">${fmtTL(r.bakiye)}</div>
+              ${r.bakiye > 0 && s && !s.sonOdemeVarMi ? `<div style="font-size:11px; color:var(--red); margin-top:2px;">⚠️ 90 gündür ödeme yok</div>` : ''}
+            </div>
           </div>
-          <div class="card-meta" style="margin:6px 0 0;">
+          <div class="card-meta">
             <span>Borç: <b>${fmtTL(r.borc)}</b></span>
             <span>Ödenen: <b>${fmtTL(r.odeme)}</b></span>
+            ${s && s.bakiyeOran > 0 ? `<span>Tahsilat: <b style="color:${s.renk};">%${Math.round((1-s.bakiyeOran)*100)}</b></span>` : ''}
+            <a href="https://wa.me/90${(KURUMLAR.find(k=>k.ad===r.ad)||{}).telefon?.replace(/\D/g,'').replace(/^0/,'') || ''}" target="_blank" class="btn btn-ghost btn-small" style="text-decoration:none; ${!(KURUMLAR.find(k=>k.ad===r.ad)||{}).telefon ? 'opacity:0.4; pointer-events:none;' : ''}">💬 WhatsApp</a>
           </div>
-        </div>
-      `).join('')}
+        </div>`;
+      }).join('')}
     </div>`}
 
     <div class="empty-mini" style="margin-bottom:8px;">Son ödeme kayıtları:</div>
@@ -4266,16 +4698,29 @@ function renderKurumPanel(){
     <div class="list">
       ${list.map(k=>`
         <div class="card" style="padding:10px 14px; ${editingKurumId===k.id ? 'border-color:var(--orange); background:var(--orange-tint);' : ''}">
-          <div class="card-top" style="margin-bottom:0;">
+          <div class="card-top" style="margin-bottom:6px;">
             <div>
               <div class="who" style="font-size:14px;">${escapeHtml(k.ad)}</div>
               <div class="what">${[k.yetkili, k.ilce, k.telefon, k.adres].filter(Boolean).map(escapeHtml).join(' · ')}</div>
             </div>
-            <div style="display:flex; gap:6px; align-items:center;">
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+              <button class="icon-btn kurumPortalBtn" data-id="${k.id}" data-ad="${escapeAttr(k.ad)}" title="Kurum portalı oluştur/göster">
+                ${generatingPortalFor===k.id ? '⏳' : '🔗 Portal'}
+              </button>
               <button class="icon-btn kurumEditBtn" data-id="${k.id}">Düzenle</button>
               <button class="icon-btn del kurumDelBtn" data-id="${k.id}">Sil</button>
             </div>
           </div>
+          ${portalLinkFor === k.id && k.portalToken ? `
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-top:6px;">
+            <div style="font-size:11px; font-weight:700; color:var(--ink-soft); margin-bottom:6px;">🔗 Kurum Portal Linki</div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input id="portalLinkInput_${k.id}" type="text" value="${location.origin+location.pathname.replace('index.html','')+'portal.html?t='+escapeAttr(k.portalToken)}" readonly style="flex:1; min-width:0; font-size:11px; padding:6px 8px; border:1px solid var(--border-strong); border-radius:6px; background:var(--input-bg); color:var(--ink);">
+              <button class="btn btn-ghost btn-small copyPortalLinkBtn" data-id="${k.id}">📋 Kopyala</button>
+              <button class="btn btn-ghost btn-small refreshPortalBtn" data-id="${k.id}" data-ad="${escapeAttr(k.ad)}" title="Yeni link oluştur (eski link geçersiz olur)">🔄 Yenile</button>
+            </div>
+            <div style="font-size:10.5px; color:var(--ink-soft); margin-top:6px;">Bu linki kurumla WhatsApp veya e-posta ile paylaş. Kendi siparişlerini ve bakiyelerini görebilir.</div>
+          </div>` : ''}
         </div>
       `).join('')}
     </div>`}
@@ -4565,6 +5010,44 @@ function attachEvents(){
       editingKurumId = b.dataset.id;
       render();
       setTimeout(()=>{ const el = document.getElementById('kurumAdInput'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth', block:'center'}); }}, 0);
+    });
+  });
+  document.querySelectorAll('.kurumPortalBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const kid = b.dataset.id;
+      const kad = b.dataset.ad;
+      if(portalLinkFor === kid){
+        portalLinkFor = null;
+        render();
+      } else {
+        const kurum = KURUMLAR.find(k=>k.id===kid);
+        if(kurum && kurum.portalToken){
+          portalLinkFor = kid;
+          render();
+        } else {
+          generatePortalLink(kid, kad);
+        }
+      }
+    });
+  });
+  document.querySelectorAll('.copyPortalLinkBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const inp = document.getElementById('portalLinkInput_'+b.dataset.id);
+      if(!inp) return;
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(inp.value).then(()=>{
+          const orig = b.textContent;
+          b.textContent = '✅ Kopyalandı';
+          setTimeout(()=>{ b.textContent = orig; }, 1500);
+        }).catch(()=>{ inp.select(); document.execCommand('copy'); });
+      } else { inp.select(); document.execCommand('copy'); }
+    });
+  });
+  document.querySelectorAll('.refreshPortalBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      if(confirm('Yeni link oluşturulacak. Eski link geçersiz olur. Devam edilsin mi?')){
+        generatePortalLink(b.dataset.id, b.dataset.ad);
+      }
     });
   });
   const cancelKurumEditBtn = document.getElementById('cancelKurumEditBtn');
