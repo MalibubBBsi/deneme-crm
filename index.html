@@ -2982,6 +2982,7 @@ function render(){
         <button class="btn btn-ghost btn-small" id="exportExcelBtn">📥 Excel'e Aktar</button>
         <button class="btn btn-ghost btn-small" id="printSelectedBtn">🖨️ Yazdır</button>
         <button class="btn btn-primary btn-small" id="irsaliyeBtn">📄 İrsaliye Oluştur</button>
+        <button class="btn btn-ghost btn-small" id="irsaliyePdfBtn">📱 PDF İndir</button>
         <button class="btn btn-ghost btn-small" id="bulkDeleteBtn">🗑️ Seçilenleri Sil</button>
         <span style="flex:1"></span>
         <button class="btn btn-ghost btn-small" id="clearSelectionBtn">Seçimi Kaldır</button>
@@ -3719,6 +3720,77 @@ async function printIrsaliye(){
   setTimeout(()=>window.print(), 50);
 }
 
+async function irsaliyePdfIndir(){
+  const items = orders.filter(o=>selectedIds.has(o.id));
+  if(items.length === 0){ alert('İrsaliye için en az bir sipariş seç.'); return; }
+  const kurumlarSet = [...new Set(items.map(o=>o.kurum))];
+  if(kurumlarSet.length > 1){
+    if(!confirm(`Seçili siparişler ${kurumlarSet.length} farklı kuruma ait. Her kurum için ayrı sayfa oluşturulacak. Devam edilsin mi?`)) return;
+  }
+  let combined = '';
+  for(const kurumAd of kurumlarSet){
+    const no = await nextIrsaliyeNo();
+    const kurumItems = items.filter(o=>o.kurum===kurumAd);
+    combined += `<div style="page-break-after:always;">${buildIrsaliyeHtml(kurumAd, kurumItems, no)}</div>`;
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sevk İrsaliyesi</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ font-family:'Manrope',sans-serif; background:#fff; color:#000; padding:0; }
+  .irs-page{ padding:20px 28px; }
+  .irs-topbar{ display:flex; justify-content:space-between; font-size:10px; color:#555; border-bottom:1px solid #ccc; padding-bottom:4px; margin-bottom:14px; }
+  .irs-header{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; }
+  .irs-firma-ad{ font-size:18px; font-weight:800; }
+  .irs-firma-detay{ font-size:11px; color:#444; margin-top:3px; }
+  .irs-baslik-blok{ text-align:right; }
+  .irs-baslik{ font-size:22px; font-weight:900; letter-spacing:0.5px; text-transform:uppercase; }
+  .irs-no{ font-size:12px; margin-top:3px; }
+  .irs-alici-box{ border:2px solid #000; border-radius:6px; padding:10px 16px; margin-bottom:16px; }
+  .irs-alici-ad{ font-size:15px; font-weight:800; }
+  .irs-alici-detay{ font-size:11px; color:#444; margin-top:2px; }
+  .irs-table{ width:100%; border-collapse:collapse; font-size:13px; margin-bottom:14px; }
+  .irs-table th{ background:#000; color:#fff; font-weight:800; font-size:12px; padding:8px 10px; text-align:left; }
+  .irs-table td{ border:1px solid #bbb; padding:8px 10px; font-weight:600; }
+  .irs-table tr:nth-child(even) td{ background:#f5f5f5; }
+  .irs-td-urun{ width:55%; }
+  .irs-td-center{ text-align:center; }
+  .irs-td-right{ text-align:right; }
+  .irs-toplam{ font-size:15px; font-weight:800; margin-bottom:40px; }
+  .irs-imza-row{ display:flex; justify-content:space-between; gap:40px; margin-top:30px; }
+  .irs-imza-box{ flex:1; text-align:center; }
+  .irs-imza-cizgi{ border-top:1.5px solid #000; margin-bottom:8px; }
+  .irs-imza-label{ font-size:12px; color:#444; }
+  @media print{
+    body{ padding:0; }
+    .no-print{ display:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="no-print" style="background:#1a1a2e; color:#fff; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+  <span style="font-size:13px; font-weight:600;">İrsaliyeyi PDF olarak kaydetmek için aşağıdaki butona bas veya sayfayı yazdır.</span>
+  <button onclick="window.print()" style="background:#4D8DF0; color:#fff; border:none; border-radius:8px; padding:9px 18px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit;">🖨️ Yazdır / PDF Kaydet</button>
+</div>
+${combined}
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, '_blank');
+  if(!win){
+    alert('Yeni sekme açılamadı. Lütfen tarayıcının açılır pencere (popup) engelini kaldır.');
+  }
+  setTimeout(()=>URL.revokeObjectURL(url), 60000);
+}
+
 function fullBackup(){
   const backup = {
     exportedAt: new Date().toISOString(),
@@ -4225,16 +4297,84 @@ function renderCatalogPanel(){
       <input type="file" id="catalogFileInput" accept=".xlsx,.xls">
     </div>
     <div class="empty-mini" style="margin-bottom:10px;">
-      Dosya, bu Şubat takvimiyle aynı düzende olmalı: her sekme bir kategori (YKS, 9-10-11, LGS, 5-6-7 gibi),
-      sütunlar sırasıyla Yayınevi, Seri, Sınav Sayısı, Sınav Türü, Sınıf, Uygulama Tarihi. Yüklediğinde
-      <b>mevcut tüm katalog değişir</b> (siparişlerin etkilenmez).
+      Her sekme bir kategori (TYT, LGS, 5-6-7 vb.), sütunlar sırasıyla:
+      <b>Yayınevi, Seri, Sınav Sayısı, Sınav Türü, Sınıf, Uygulama Tarihi.</b>
+      İlk 2 satır başlık olarak kabul edilir ve atlanır.
+      Yükleyince <b>mevcut tüm katalog değişir</b> (siparişlerin etkilenmez).
     </div>
     <div class="panel-actions">
       <button class="btn btn-primary" id="uploadCatalogReplaceBtn">Yükle ve Tümünü Değiştir</button>
       <button class="btn btn-ghost" id="uploadCatalogAppendBtn">Mevcut Kataloğa Ekle</button>
+      <button class="btn btn-ghost btn-small" id="downloadCatalogTemplateBtn">📥 Örnek Excel İndir</button>
       <span id="catalogUploadStatus" style="font-size:12.5px; color:var(--ink-soft); align-self:center;"></span>
     </div>
   </div>`;
+}
+
+function downloadCatalogTemplate(){
+  const wb = XLSX.utils.book_new();
+
+  // Her sekme için başlık satırları ve örnek veriler
+  const sekmeler = [
+    {
+      ad: 'TYT',
+      ornekler: [
+        ['Yayınevi',   'Seri',      'Sınav Sayısı', 'Sınav Türü', 'Sınıf', 'Uygulama Tarihi'],
+        ['(örnek)',    '(örnek)',   '(örnek)',       '(örnek)',    '(örnek)','(GG.AA.YYYY)'],
+        ['Eksen',      'Gold',      '1. Deneme',     'TG',         'TYT',   '2026-09-07'],
+        ['Etkili Mat.','',          '2. Deneme',     '',           'TYT',   '2026-09-14'],
+        ['Orijinal',   '',          '3. Deneme',     'DK',         'TYT',   '2026-09-21'],
+        ['Mozaik',     'Platinum',  '4. Deneme',     '',           'TYT',   '2026-09-28'],
+        ['Fenomen',    '',          '5. Deneme',     'TG',         'TYT',   '2026-10-05'],
+      ]
+    },
+    {
+      ad: 'LGS',
+      ornekler: [
+        ['Yayınevi',   'Seri',      'Sınav Sayısı', 'Sınav Türü', 'Sınıf', 'Uygulama Tarihi'],
+        ['(örnek)',    '(örnek)',   '(örnek)',       '(örnek)',    '(örnek)','(GG.AA.YYYY)'],
+        ['Eksen',      'Gold',      '1. Deneme',     '',           'LGS',   '2026-09-08'],
+        ['Orijinal',   '',          '2. Deneme',     '',           'LGS',   '2026-09-15'],
+        ['Mozaik',     '',          '3. Deneme',     '',           'LGS',   '2026-09-22'],
+      ]
+    },
+    {
+      ad: '9-10-11',
+      ornekler: [
+        ['Yayınevi',   'Seri',      'Sınav Sayısı', 'Sınav Türü', 'Sınıf', 'Uygulama Tarihi'],
+        ['(örnek)',    '(örnek)',   '(örnek)',       '(örnek)',    '(örnek)','(GG.AA.YYYY)'],
+        ['Eksen',      '',          '1. Deneme',     '',           '9. Sınıf','2026-09-09'],
+        ['Etkili Mat.','',          '1. Deneme',     '',           '10. Sınıf','2026-09-09'],
+        ['Orijinal',   '',          '1. Deneme',     '',           '11. Sınıf','2026-09-09'],
+      ]
+    },
+    {
+      ad: '5-6-7',
+      ornekler: [
+        ['Yayınevi',   'Seri',      'Sınav Sayısı', 'Sınav Türü', 'Sınıf', 'Uygulama Tarihi'],
+        ['(örnek)',    '(örnek)',   '(örnek)',       '(örnek)',    '(örnek)','(GG.AA.YYYY)'],
+        ['Eksen',      'Gold',      '1. Deneme',     '',           '5. Sınıf','2026-09-10'],
+        ['Mozaik',     '',          '1. Deneme',     '',           '6. Sınıf','2026-09-10'],
+        ['Fenomen',    '',          '1. Deneme',     '',           '7. Sınıf','2026-09-10'],
+      ]
+    }
+  ];
+
+  sekmeler.forEach(s=>{
+    const ws = XLSX.utils.aoa_to_sheet(s.ornekler);
+    // Sütun genişliklerini ayarla
+    ws['!cols'] = [
+      {wch:18}, // Yayınevi
+      {wch:14}, // Seri
+      {wch:16}, // Sınav Sayısı
+      {wch:12}, // Sınav Türü
+      {wch:12}, // Sınıf
+      {wch:18}, // Uygulama Tarihi
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, s.ad);
+  });
+
+  XLSX.writeFile(wb, 'katalog-ornek-sablon.xlsx');
 }
 
 function parseCatalogWorkbook(workbook){
@@ -4406,6 +4546,8 @@ function attachEvents(){
   if(uploadCatalogReplaceBtn) uploadCatalogReplaceBtn.addEventListener('click', ()=>uploadCatalogFile('replace'));
   const uploadCatalogAppendBtn = document.getElementById('uploadCatalogAppendBtn');
   if(uploadCatalogAppendBtn) uploadCatalogAppendBtn.addEventListener('click', ()=>uploadCatalogFile('append'));
+  const downloadCatalogTemplateBtn = document.getElementById('downloadCatalogTemplateBtn');
+  if(downloadCatalogTemplateBtn) downloadCatalogTemplateBtn.addEventListener('click', downloadCatalogTemplate);
   const addKurumBtn = document.getElementById('addKurumBtn');
   if(addKurumBtn) addKurumBtn.addEventListener('click', ()=>{
     const ad = document.getElementById('kurumAdInput').value;
@@ -4577,6 +4719,8 @@ function attachEvents(){
   if(printSelectedBtn) printSelectedBtn.addEventListener('click', printSelectedOrders);
   const irsaliyeBtn = document.getElementById('irsaliyeBtn');
   if(irsaliyeBtn) irsaliyeBtn.addEventListener('click', printIrsaliye);
+  const irsaliyePdfBtn = document.getElementById('irsaliyePdfBtn');
+  if(irsaliyePdfBtn) irsaliyePdfBtn.addEventListener('click', irsaliyePdfIndir);
   const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   if(bulkDeleteBtn) bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
   document.querySelectorAll('.bulk-pill').forEach(p=>{
