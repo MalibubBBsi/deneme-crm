@@ -1749,6 +1749,7 @@ let profileDocRef = null;
 let irsaliyeMetaDocRef = null;
 let firmaBilgi = { ad:'', adres:'', vergiDaire:'', vergiNo:'', telefon:'' };
 let irsaliyeMeta = { lastNo: 0 };
+let yayFiyatlari = {}; // { 'Eksen': 28, 'Orijinal': 25, ... }
 let displayName = '';
 let orderDocRef = null;
 let ordersCollRef = null;
@@ -1887,7 +1888,7 @@ let editingId = null;
 let showBulkForm = false;
 let bulkRows = [];
 
-const DURUMLAR = ['Bekliyor','Sipariş Verildi','Teslim Edildi','İptal'];
+const DURUMLAR = ['Bekliyor','Sipariş Verildi','Yolda','Teslim Edildi','İptal'];
 const DURUM_CLASS = {
   'Bekliyor':'bekliyor',
   'Sipariş Verildi':'siparis',
@@ -1928,6 +1929,7 @@ function loadProfile(){
       vergiNo: data.firmaVergiNo || '',
       telefon: data.firmaTelefon || ''
     };
+    yayFiyatlari = (data.yayFiyatlari && typeof data.yayFiyatlari === 'object') ? data.yayFiyatlari : {};
     render();
   }, (err)=>{
     console.error('Profil okuma hatası', err);
@@ -1948,6 +1950,29 @@ async function nextIrsaliyeNo(){
   irsaliyeMeta = { lastNo: n };
   await setDoc(irsaliyeMetaDocRef, { lastNo: n }, { merge: true });
   return `İY-${yil}-${String(n).padStart(4,'0')}`;
+}
+
+async function saveYayFiyatlari(fiyatlar){
+  try{
+    await setDoc(profileDocRef, { yayFiyatlari: fiyatlar }, { merge: true });
+    yayFiyatlari = fiyatlar;
+    alert('Yayınevi fiyatları kaydedildi.');
+  }catch(e){
+    console.error('Yayınevi fiyatları kaydedilemedi', e);
+    alert('Kaydedilemedi: '+e.message);
+  }
+}
+
+async function bulkUpdateAlisFiyati(yayinevi, yeniFiyat){
+  yeniFiyat = (yeniFiyat||'').toString().trim();
+  if(!yayinevi || !yeniFiyat){ alert('Yayınevi ve fiyat gerekli.'); return; }
+  const etkilenen = orders.filter(o=>o.yayinevi===yayinevi && o.durum!=='İptal');
+  if(etkilenen.length === 0){ alert('Bu yayınevine ait sipariş bulunamadı.'); return; }
+  if(!confirm(`${yayinevi} yayınevine ait ${etkilenen.length} siparişin alış fiyatı ${yeniFiyat}₺ olarak güncellenecek. Devam edilsin mi?`)) return;
+  etkilenen.forEach(o=>{ o.alisFiyat = yeniFiyat; });
+  await saveOrders();
+  alert(`${etkilenen.length} sipariş güncellendi.`);
+  render();
 }
 
 async function saveFirmaBilgi(fields){
@@ -4367,25 +4392,46 @@ async function convertToOrder(text){
 
 
 function renderPasswordPanel(){
+  // Mevcut yayınevlerini siparişlerden çıkar
+  const yayinevileri = [...new Set(orders.map(o=>o.yayinevi).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
+
   return `
+  <div class="panel" style="border-left-color:var(--orange);">
+    <h3>💰 Yayınevi Alış Fiyatları</h3>
+    <div class="empty-mini" style="margin-bottom:12px;">Yayınevi alış fiyatlarını buraya gir. Yeni sipariş oluştururken yayınevini seçince alış fiyatı otomatik dolar.</div>
+    <div id="yayFiyatRows">
+      ${yayinevileri.map(yay=>`
+      <div class="grid3" style="align-items:flex-end; margin-bottom:6px;">
+        <div class="field" style="margin:0; grid-column:span 2;">
+          <label style="margin-bottom:3px;">${escapeHtml(yay)}</label>
+          <input type="number" step="0.01" class="yayFiyatInput" data-yay="${escapeAttr(yay)}"
+            placeholder="Alış fiyatı (₺)"
+            value="${escapeAttr(yayFiyatlari[yay]||'')}">
+        </div>
+        <div class="field" style="margin:0;">
+          <button class="btn btn-ghost btn-small yayBulkBtn" data-yay="${escapeAttr(yay)}" style="width:100%;">Toplu Uygula</button>
+        </div>
+      </div>`).join('')}
+      ${yayinevileri.length === 0 ? '<div class="empty-mini">Sistemde kayıtlı sipariş bulunamadı.</div>' : ''}
+    </div>
+    <div class="panel-actions" style="margin-top:10px;">
+      <button class="btn btn-primary" id="saveYayFiyatlariBtn">💾 Fiyatları Kaydet</button>
+    </div>
+  </div>
+
   <div class="panel" style="border-left-color:var(--green);">
     <h3>🛡️ Veri Güvenliği / Yedekleme</h3>
-    <div class="empty-mini" style="margin-bottom:12px;">
-      Tüm verilerini (siparişler, kurumlar, cari, katalog) tek bir dosyaya indir. Düzenli olarak (örn. haftada bir) yedek almanı öneririz — yanlışlıkla silme durumunda bu dosyadan geri yükleyebilirsin.
-    </div>
+    <div class="empty-mini" style="margin-bottom:12px;">Tüm verilerini tek bir dosyaya indir. Düzenli yedek almanı öneririz.</div>
     <div class="panel-actions">
       <button class="btn btn-primary" id="fullBackupBtn">💾 Tüm Verileri Yedekle (JSON İndir)</button>
     </div>
     <div style="border-top:1px dashed var(--border); margin-top:16px; padding-top:14px;">
-      <div class="empty-mini" style="margin-bottom:10px;">
-        <b>Yedekten Geri Yükle:</b> Daha önce indirdiğin bir yedek dosyasını seç. <span style="color:var(--red); font-weight:700;">Dikkat: mevcut verilerin üzerine yazar.</span>
-      </div>
-      <div class="field" style="margin-bottom:8px;">
-        <input id="restoreFileInput" type="file" accept=".json">
-      </div>
+      <div class="empty-mini" style="margin-bottom:10px;"><b>Yedekten Geri Yükle:</b> <span style="color:var(--red); font-weight:700;">Mevcut verilerin üzerine yazar.</span></div>
+      <div class="field" style="margin-bottom:8px;"><input id="restoreFileInput" type="file" accept=".json"></div>
       <button class="btn btn-ghost" id="restoreBackupBtn">📤 Seçili Dosyadan Geri Yükle</button>
     </div>
   </div>
+
   <div class="panel" style="border-left-color:var(--orange);">
     <h3>🏢 Firma Bilgileri (İrsaliye Başlığında Kullanılır)</h3>
     <div class="field">
@@ -4414,6 +4460,7 @@ function renderPasswordPanel(){
       <button class="btn btn-primary" id="saveFirmaBilgiBtn">💾 Firma Bilgilerini Kaydet</button>
     </div>
   </div>
+
   <div class="panel" style="border-left-color:var(--orange);">
     <h3>👤 Profil</h3>
     <div class="field">
@@ -4424,6 +4471,7 @@ function renderPasswordPanel(){
       <button class="btn btn-primary" id="saveDisplayNameBtn">Adı Kaydet</button>
     </div>
   </div>
+
   <div class="panel" style="border-left-color:var(--orange);">
     <h3>🔑 Şifre Değiştir</h3>
     <div class="field">
@@ -5074,6 +5122,25 @@ function attachEvents(){
   if(saveDisplayNameBtn) saveDisplayNameBtn.addEventListener('click', ()=>{
     saveDisplayName(document.getElementById('displayNameInput').value);
   });
+  const saveYayFiyatlariBtn = document.getElementById('saveYayFiyatlariBtn');
+  if(saveYayFiyatlariBtn) saveYayFiyatlariBtn.addEventListener('click', ()=>{
+    const fiyatlar = { ...yayFiyatlari };
+    document.querySelectorAll('.yayFiyatInput').forEach(inp=>{
+      const yay = inp.dataset.yay;
+      const val = inp.value.trim();
+      if(yay && val) fiyatlar[yay] = val;
+      else if(yay) delete fiyatlar[yay];
+    });
+    saveYayFiyatlari(fiyatlar);
+  });
+  document.querySelectorAll('.yayBulkBtn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const yay = b.dataset.yay;
+      const inp = document.querySelector(`.yayFiyatInput[data-yay="${yay}"]`);
+      const fiyat = inp ? inp.value.trim() : '';
+      bulkUpdateAlisFiyati(yay, fiyat);
+    });
+  });
   const saveFirmaBilgiBtn = document.getElementById('saveFirmaBilgiBtn');
   if(saveFirmaBilgiBtn) saveFirmaBilgiBtn.addEventListener('click', ()=>{
     saveFirmaBilgi({
@@ -5220,6 +5287,8 @@ function attachEvents(){
 
   const adetInput = document.getElementById('f-adet');
   const fiyatInput = document.getElementById('f-fiyat');
+  const alisInput = document.getElementById('f-alis');
+  const yayineviInput = document.getElementById('f-yayinevi');
   const totalPreview = document.getElementById('totalPreview');
   if(adetInput && fiyatInput && totalPreview){
     const updatePreview = ()=>{
@@ -5228,6 +5297,20 @@ function attachEvents(){
     };
     adetInput.addEventListener('input', updatePreview);
     fiyatInput.addEventListener('input', updatePreview);
+  }
+  if(yayineviInput && alisInput){
+    yayineviInput.addEventListener('change', ()=>{
+      const yay = yayineviInput.value.trim();
+      if(yay && yayFiyatlari[yay] && !alisInput.value){
+        alisInput.value = yayFiyatlari[yay];
+      }
+    });
+    yayineviInput.addEventListener('blur', ()=>{
+      const yay = yayineviInput.value.trim();
+      if(yay && yayFiyatlari[yay] && !alisInput.value){
+        alisInput.value = yayFiyatlari[yay];
+      }
+    });
   }
 
   document.querySelectorAll('.editBtn').forEach(b=>{
