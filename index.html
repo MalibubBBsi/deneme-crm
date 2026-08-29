@@ -233,12 +233,22 @@
   .stat.stat-money{
     background:linear-gradient(135deg, var(--orange) 0%, var(--red-dark) 100%);
     border-color:transparent;
-    box-shadow:0 4px 20px rgba(241,100,29,0.25);
   }
   .stat.stat-money::before{ display:none; }
-  .stat.stat-money .stat-icon{ background:rgba(255,255,255,0.15); color:#fff; }
   .stat.stat-money .n{ color:#fff; font-size:32px; letter-spacing:-1.5px; }
   .stat.stat-money .l{ color:rgba(255,255,255,0.75); font-size:11px; }
+  .stat.kpi-warn{ border-left:3px solid var(--fill-warning); }
+  .stat.kpi-warn::before{ display:none; }
+  .stat.kpi-danger{ border-left:3px solid var(--fill-danger); }
+  .stat.kpi-danger::before{ display:none; }
+  .stat.kpi-success{ border-left:3px solid var(--fill-success); }
+  .stat.kpi-success::before{ display:none; }
+  .kpi-label-sm{
+    font-size:10px; font-weight:600; text-transform:uppercase;
+    letter-spacing:0.6px; color:var(--ink-soft); margin-bottom:8px;
+  }
+  .kpi-sub{ font-size:12px; color:var(--ink-soft); margin-top:6px; }
+  .kpi-sub b{ color:var(--ink); }
 
   .weekly{
     background:var(--surface);
@@ -479,10 +489,11 @@
     border-color:var(--orange);
     box-shadow:0 0 0 1px var(--orange);
   }
-  .card-status-bekliyor{border-left-color:var(--border-strong);}
-  .card-status-siparis{border-left-color:var(--orange);}
-  .card-status-teslim{border-left-color:var(--green);}
-  .card-status-iptal{border-left-color:var(--red);}
+  .card-status-bekliyor{ border-left:3px solid var(--fill-warning); }
+  .card-status-siparis{ border-left:3px solid var(--fill-accent); }
+  .card-status-yolda{ border-left:3px solid var(--fill-pro); }
+  .card-status-teslim{ border-left:3px solid var(--fill-success); }
+  .card-status-iptal{ border-left:3px solid var(--fill-danger); opacity:0.7; }
 
   .panel{
     background:var(--surface);
@@ -631,9 +642,6 @@
   }
   .card:hover{ box-shadow:0 3px 16px rgba(0,0,0,0.07); }
   .card-selected{ background:var(--orange-tint) !important; border-color:var(--orange) !important; }
-  .card-status-siparis{ border-left-color:var(--orange); }
-  .card-status-teslim{ border-left-color:var(--green); }
-  .card-status-iptal{ border-left-color:var(--red); }
   .card-top{
     display:flex;
     justify-content:space-between;
@@ -667,20 +675,35 @@
     font-weight:500;
   }
   .stamp{
-    font-size:10px;
-    font-weight:800;
-    letter-spacing:0.5px;
-    text-transform:uppercase;
-    padding:5px 12px;
-    border-radius:6px;
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    font-size:11px;
+    font-weight:600;
+    padding:4px 10px;
+    border-radius:999px;
     white-space:nowrap;
     flex-shrink:0;
+    border:none;
   }
-  .stamp{ font-size:10px; font-weight:800; letter-spacing:0.6px; text-transform:uppercase; padding:5px 12px; border-radius:6px; white-space:nowrap; flex-shrink:0; border:none; }
-  .stamp.bekliyor{ color:#92400E; background:#FEF3C7; }
-  .stamp.siparis{ color:#fff; background:var(--orange); box-shadow:0 2px 6px rgba(241,100,29,0.35); }
-  .stamp.teslim{ color:#fff; background:#2EA043; box-shadow:0 2px 6px rgba(46,160,67,0.35); }
-  .stamp.iptal{ color:#fff; background:#CF222E; box-shadow:0 2px 6px rgba(207,34,46,0.30); }
+  .stamp::before{
+    content:'';
+    width:6px;
+    height:6px;
+    border-radius:50%;
+    display:inline-block;
+    flex-shrink:0;
+  }
+  .stamp.bekliyor{ color:var(--text-warning); background:var(--bg-warning); }
+  .stamp.bekliyor::before{ background:var(--fill-warning); }
+  .stamp.siparis{ color:var(--text-accent); background:var(--bg-accent); }
+  .stamp.siparis::before{ background:var(--fill-accent); }
+  .stamp.yolda{ color:var(--text-pro); background:var(--bg-pro); }
+  .stamp.yolda::before{ background:var(--fill-pro); }
+  .stamp.teslim{ color:var(--text-success); background:var(--bg-success); }
+  .stamp.teslim::before{ background:var(--fill-success); }
+  .stamp.iptal{ color:var(--text-danger); background:var(--bg-danger); }
+  .stamp.iptal::before{ background:var(--fill-danger); }
 
   .card-left{
     display:flex;
@@ -1892,6 +1915,7 @@ const DURUMLAR = ['Bekliyor','Sipariş Verildi','Yolda','Teslim Edildi','İptal'
 const DURUM_CLASS = {
   'Bekliyor':'bekliyor',
   'Sipariş Verildi':'siparis',
+  'Yolda':'yolda',
   'Teslim Edildi':'teslim',
   'İptal':'iptal'
 };
@@ -3258,31 +3282,38 @@ function render(){
   } else {
     const totalCount = orders.length;
     const bekleyen = orders.filter(o=>o.durum==='Bekliyor').length;
-    const buHafta = orders.filter(o=>isInNext15Days(o.uygulamaTarihi) && o.durum!=='İptal');
-    const ciro = orders.filter(o=>o.durum!=='İptal')
-      .reduce((s,o)=>s+calcTotal(o),0);
+    const yolda = orders.filter(o=>o.durum==='Yolda').length;
+    const buHafta = orders.filter(o=>isInNext15Days(o.uygulamaTarihi) && o.durum!=='İptal' && o.durum!=='Teslim Edildi');
+    const ciro = orders.filter(o=>o.durum!=='İptal').reduce((s,o)=>s+calcTotal(o),0);
 
-    // stats — Ciro dominant (1+3 düzeni)
+    // Tahsilat özeti
+    const borcMapKPI = new Map();
+    orders.filter(o=>o.durum!=='İptal').forEach(o=>{ borcMapKPI.set(o.kurum,(borcMapKPI.get(o.kurum)||0)+calcTotal(o)); });
+    const odemeMapKPI = new Map();
+    CARI_ODEMELER.forEach(p=>{ odemeMapKPI.set(p.kurum,(odemeMapKPI.get(p.kurum)||0)+(Number(p.tutar)||0)); });
+    const toplamBakiye = [...borcMapKPI.keys()].reduce((s,k)=>s+(borcMapKPI.get(k)||0)-(odemeMapKPI.get(k)||0),0);
+    const borclular = [...borcMapKPI.keys()].filter(k=>(borcMapKPI.get(k)||0)-(odemeMapKPI.get(k)||0)>0).length;
+
     html += `<div class="stats">
-      <div class="stat stat-money">
-        <div class="stat-icon"><i data-lucide="trending-up"></i></div>
-        <div class="n">${fmtTL(ciro)}</div>
-        <div class="l">Toplam Ciro</div>
-      </div>
-      <div class="stat">
-        <div class="stat-icon"><i data-lucide="clipboard-list"></i></div>
-        <div class="n">${totalCount}</div>
-        <div class="l">Toplam Sipariş</div>
-      </div>
-      <div class="stat">
-        <div class="stat-icon"><i data-lucide="clock"></i></div>
+      <div class="stat kpi-warn" style="cursor:pointer;" onclick="filterStatus='Bekliyor'; render();">
+        <div class="kpi-label-sm">Bekliyor</div>
         <div class="n">${bekleyen}</div>
-        <div class="l">Bekliyor</div>
+        <div class="kpi-sub">${buHafta.length > 0 ? `<b>${buHafta.length} tanesi</b> 15 gün içinde` : 'Acil sipariş yok'}</div>
       </div>
-      <div class="stat">
-        <div class="stat-icon"><i data-lucide="calendar-clock"></i></div>
-        <div class="n">${buHafta.length}</div>
-        <div class="l">15 Gün İçinde</div>
+      <div class="stat" style="cursor:pointer;" onclick="filterStatus='tumu'; render();">
+        <div class="kpi-label-sm">Toplam Sipariş</div>
+        <div class="n">${totalCount}</div>
+        <div class="kpi-sub">${yolda > 0 ? `<b>${yolda}</b> sipariş yolda` : 'Tüm siparişler'}</div>
+      </div>
+      <div class="stat kpi-success">
+        <div class="kpi-label-sm">Toplam Ciro</div>
+        <div class="n" style="font-size:20px;">${fmtTL(ciro)}</div>
+        <div class="kpi-sub">İptal hariç tüm siparişler</div>
+      </div>
+      <div class="stat ${toplamBakiye > 0 ? 'kpi-danger' : ''}" style="cursor:pointer;" onclick="activeView='cari'; render();">
+        <div class="kpi-label-sm">Tahsilat Bekleyen</div>
+        <div class="n" style="font-size:20px;">${fmtTL(toplamBakiye)}</div>
+        <div class="kpi-sub">${borclular > 0 ? `<b>${borclular} kurum</b> ödeme yapmadı` : 'Tüm ödemeler tamam'}</div>
       </div>
     </div>`;
 
