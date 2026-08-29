@@ -920,57 +920,70 @@
   .orders-table-wrap{
     overflow-x:auto;
     border:1px solid var(--border);
-    border-radius:10px;
+    border-radius:12px;
     margin-bottom:10px;
+    background:var(--surface);
   }
   .orders-table{
     width:100%;
     border-collapse:collapse;
     font-size:13px;
-    white-space:nowrap;
   }
   .orders-table thead th{
     text-align:left;
-    font-size:10.5px;
-    font-weight:800;
+    font-size:10px;
+    font-weight:600;
     text-transform:uppercase;
-    letter-spacing:0.3px;
+    letter-spacing:0.5px;
     color:var(--ink-soft);
     background:var(--surface-2);
-    padding:9px 10px;
+    padding:10px 12px;
     border-bottom:1px solid var(--border);
     position:sticky;
     top:0;
+    white-space:nowrap;
   }
   .orders-table tbody td{
-    padding:8px 10px;
+    padding:11px 12px;
     border-bottom:1px solid var(--border);
     color:var(--ink);
     vertical-align:middle;
   }
   .orders-table tbody tr:last-child td{ border-bottom:none; }
-  .orders-table tbody tr:hover{ background:var(--surface-2); }
-  .orders-table tr.row-selected{ background:var(--orange-tint); }
-  .orders-table .t-kurum{ font-weight:700; white-space:normal; }
-  .orders-table .t-sub{ font-size:11.5px; color:var(--ink-soft); white-space:normal; margin-top:1px; }
-  .orders-table .t-num{ text-align:right; font-variant-numeric:tabular-nums; font-family:'Space Grotesk',sans-serif; }
-  .orders-table .t-total{ font-weight:800; color:var(--red); }
-  .orders-table .t-code{ font-size:11px; font-weight:700; color:var(--ink-soft); font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .orders-table .t-actions{ text-align:right; }
-  .orders-table .rowCheck{ width:16px; height:16px; cursor:pointer; }
-  .orders-table .statusSelect{
-    padding:5px 7px;
+  .orders-table tbody tr{ transition:background 0.1s; }
+  .orders-table tbody tr:hover{ filter:brightness(0.97); }
+  .orders-table tr.row-selected{ background:var(--orange-tint) !important; }
+  .orders-table tr.order-row-bekliyor{ background:var(--bg-warning); }
+  .orders-table tr.order-row-siparis{ background:var(--bg-accent); }
+  .orders-table tr.order-row-yolda{ background:var(--bg-pro); }
+  .orders-table tr.order-row-teslim{ background:var(--bg-success); }
+  .orders-table tr.order-row-iptal{ background:var(--bg-danger); opacity:0.7; }
+  .orders-table .t-kurum{ font-size:14px; font-weight:600; color:var(--ink); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .orders-table .t-sub{ font-size:11.5px; color:var(--ink-soft); margin-top:3px; }
+  .orders-table .t-sinif{ font-size:10px; font-weight:600; color:var(--orange-dark); background:var(--orange-tint); padding:2px 7px; border-radius:5px; white-space:nowrap; }
+  .orders-table .t-num{ text-align:right; font-variant-numeric:tabular-nums; font-family:'Space Grotesk',sans-serif; white-space:nowrap; }
+  .orders-table .t-total{ font-weight:700; color:var(--ink); }
+  .orders-table .t-date-big{ font-size:15px; font-weight:600; color:var(--ink); line-height:1; }
+  .orders-table .t-date-mon{ font-size:10px; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.3px; margin-top:2px; }
+  .orders-table .t-date-urg .t-date-big{ color:var(--orange-dark); }
+  .orders-table .t-actions{ text-align:right; white-space:nowrap; }
+  .orders-table .rowCheck{ width:15px; height:15px; cursor:pointer; accent-color:var(--orange); }
+  .statusSelect-mini{
+    padding:3px 6px;
     border-radius:6px;
-    border:1.5px solid var(--border-strong);
-    font-size:12px;
+    border:1px solid var(--border);
+    font-size:11px;
     font-family:inherit;
-    background:var(--input-bg);
-    color:var(--ink);
+    background:var(--surface-2);
+    color:var(--ink-soft);
+    cursor:pointer;
+    max-width:110px;
   }
-  .orders-table tr.order-row-bekliyor td:first-child{ box-shadow:inset 3px 0 0 var(--border-strong); }
-  .orders-table tr.order-row-siparis td:first-child{ box-shadow:inset 3px 0 0 var(--orange); }
-  .orders-table tr.order-row-teslim td:first-child{ box-shadow:inset 3px 0 0 var(--green); }
-  .orders-table tr.order-row-iptal td:first-child{ box-shadow:inset 3px 0 0 var(--red); }
+  .orders-table tr.order-row-bekliyor td:first-child{ border-left:3px solid var(--fill-warning) !important; }
+  .orders-table tr.order-row-siparis td:first-child{ border-left:3px solid var(--fill-accent) !important; }
+  .orders-table tr.order-row-yolda td:first-child{ border-left:3px solid var(--fill-pro) !important; }
+  .orders-table tr.order-row-teslim td:first-child{ border-left:3px solid var(--fill-success) !important; }
+  .orders-table tr.order-row-iptal td:first-child{ border-left:3px solid var(--fill-danger) !important; }
 
   .product-total-bar{
     display:flex;
@@ -3928,29 +3941,44 @@ function renderProductSummary(list){
 }
 
 function renderOrdersTable(filtered){
+  const AY = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
   const rows = filtered.map(o=>{
     const cls = DURUM_CLASS[o.durum] || 'bekliyor';
     const subtitle = [o.yayinevi, o.seri, o.sinavSayisi, o.sinavTuru].filter(Boolean).map(escapeHtml).join(' · ');
     const checked = selectedIds.has(o.id);
+
+    // Tarih
+    let dateHtml = '—';
+    if(o.uygulamaTarihi){
+      const parts = o.uygulamaTarihi.split('-');
+      const gun = parts[2] || '';
+      const ayIdx = parseInt(parts[1]||'1',10)-1;
+      const ay = AY[ayIdx] || '';
+      const acil = isInNext15Days(o.uygulamaTarihi) && o.durum !== 'Teslim Edildi' && o.durum !== 'İptal';
+      dateHtml = `<div class="${acil?'t-date-urg':''}"><div class="t-date-big">${gun}</div><div class="t-date-mon">${ay}</div></div>`;
+    }
+
     return `
     <tr class="order-row-${cls} ${checked?'row-selected':''}">
-      <td><input type="checkbox" class="rowCheck" data-id="${o.id}" ${checked?'checked':''}></td>
-      <td class="t-code">${orderCode(o)}</td>
-      <td>
-        <div class="t-kurum">${escapeHtml(o.kurum)}</div>
-        <div class="t-sub">${subtitle}</div>
+      <td style="width:32px; border-left:3px solid var(--lc-${cls});">
+        <input type="checkbox" class="rowCheck" data-id="${o.id}" ${checked?'checked':''}>
       </td>
-      <td>${escapeHtml(o.sinif||'')}</td>
-      <td>${fmtDate(o.uygulamaTarihi)}</td>
-      <td class="t-num">${o.adet||0}</td>
-      <td class="t-num">${fmtTL(o.fiyat)}</td>
-      <td class="t-num t-total">${fmtTL(calcTotal(o))}</td>
-      <td>
-        <select data-id="${o.id}" data-field="durum" class="statusSelect">
+      <td style="min-width:200px;">
+        <div class="t-kurum">${escapeHtml(o.kurum)}${o.sinif?`<span class="t-sinif">${escapeHtml(o.sinif)}</span>`:''}</div>
+        <div class="t-sub">${subtitle||'—'}</div>
+      </td>
+      <td style="width:52px; text-align:center;">${dateHtml}</td>
+      <td class="t-num" style="width:60px;">${o.adet||0}</td>
+      <td class="t-num t-total" style="width:90px;">${fmtTL(calcTotal(o))}</td>
+      <td style="width:130px;">
+        <span class="stamp ${cls}">${escapeHtml(o.durum)}</span>
+      </td>
+      <td style="width:140px;">
+        <select data-id="${o.id}" data-field="durum" class="statusSelect-mini">
           ${DURUMLAR.map(d=>`<option value="${d}" ${o.durum===d?'selected':''}>${d}</option>`).join('')}
         </select>
       </td>
-      <td class="t-actions">
+      <td class="t-actions" style="width:100px;">
         <button class="icon-btn editBtn" data-id="${o.id}">Düzenle</button>
         <button class="icon-btn del delBtn" data-id="${o.id}">Sil</button>
       </td>
@@ -3962,16 +3990,14 @@ function renderOrdersTable(filtered){
     <table class="orders-table">
       <thead>
         <tr>
-          <th style="width:30px;"></th>
-          <th>Sipariş</th>
+          <th style="width:32px;"></th>
           <th>Kurum / Ürün</th>
-          <th>Sınıf</th>
-          <th>Tarih</th>
-          <th class="t-num">Adet</th>
-          <th class="t-num">Birim</th>
-          <th class="t-num">Toplam</th>
-          <th>Durum</th>
-          <th></th>
+          <th style="text-align:center; width:52px;">Tarih</th>
+          <th class="t-num" style="width:60px;">Adet</th>
+          <th class="t-num" style="width:90px;">Toplam</th>
+          <th style="width:130px;">Durum</th>
+          <th style="width:140px;">Değiştir</th>
+          <th style="width:100px;"></th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -5350,7 +5376,7 @@ function attachEvents(){
   document.querySelectorAll('.delBtn').forEach(b=>{
     b.addEventListener('click', ()=>deleteOrder(b.dataset.id));
   });
-  document.querySelectorAll('.statusSelect').forEach(s=>{
+  document.querySelectorAll('.statusSelect, .statusSelect-mini').forEach(s=>{
     s.addEventListener('change', ()=>quickUpdate(s.dataset.id, 'durum', s.value));
   });
 }
